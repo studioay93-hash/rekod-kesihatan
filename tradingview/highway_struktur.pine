@@ -1,61 +1,98 @@
 //@version=6
-indicator("Highway Bands + Struktur", shorttitle = "Highway+", overlay = true,
+// ══════════════════════════════════════════════════════════════════════
+//  HIGHWAY+  :  Band Highway, Struktur Pasaran dan Entry BUY / SELL
+// ══════════════════════════════════════════════════════════════════════
+//  PANDUAN RINGKAS
+//  • Zon MERAH (atas)   = harga sudah mahal  -> cari peluang SELL
+//  • Zon BIRU (bawah)   = harga sudah murah  -> cari peluang BUY
+//  • H Extreme          = puncak di zon merah (disahkan selepas beberapa lilin)
+//  • L Extreme          = lembah di zon biru  (disahkan selepas beberapa lilin)
+//  • Kotak BUY / SELL   = entry disahkan: harga Masuk, SL, TP1, TP2 dan % keyakinan
+//  • HH HL LH LL        = swing: Higher High, Higher Low, Lower High, Lower Low
+//  • BOS                = harga pecah swing SEARAH trend (trend bersambung)
+//  • CHoCH              = harga pecah swing MELAWAN trend (tanda awal trend bertukar)
+//  • Garisan titik-titik di kanan = ramalan arah band
+//  • Jadual atas kanan  = ringkasan keadaan sekarang
+//  • Jadual bawah kanan = trend setiap timeframe
+//  Ini alat bantu analisis sahaja, bukan jaminan untung.
+// ══════════════════════════════════════════════════════════════════════
+indicator("Highway+ (Band, Struktur & Entry)", shorttitle = "Highway+", overlay = true,
           max_labels_count = 500, max_lines_count = 500, max_polylines_count = 10, max_bars_back = 500)
 
-// ═════════ INPUT ═════════
-g1 = "Highway"
-src      = input.source(close, "Source", group = g1)
-bwIn     = input.float(8.0, "Kelancaran (bandwidth)", minval = 1.0, step = 0.5, group = g1)
-lbIn     = input.int(60, "Lookback kernel", minval = 10, maxval = 499, group = g1)
-devLen   = input.int(100, "Panjang ATR (lebar band)", minval = 10, group = g1)
-mInIn    = input.float(1.5, "Pengganda band dalam", step = 0.1, group = g1)
-mOutIn   = input.float(3.0, "Pengganda band luar", step = 0.1, group = g1)
-pivR     = input.int(3, "Bar pengesahan Extreme", minval = 1, group = g1)
-showLbl  = input.bool(true, "Tunjuk label H/L Extreme", group = g1)
-colUp    = input.color(color.new(#f23645, 70), "Zon atas (jual)", group = g1)
-colDn    = input.color(color.new(#00bcd4, 60), "Zon bawah (beli)", group = g1)
-colLine  = input.color(#1b2a3a, "Warna garisan", group = g1)
-colEdge  = input.color(#1e8c3a, "Warna garisan luar", group = g1)
+// ══════════════════════════════════════════════════════════════════════
+//  1. TETAPAN
+// ══════════════════════════════════════════════════════════════════════
+G1 = "1. Mod aset"
+presetIn = input.string("Auto", "Mod", options = ["Auto", "Gold", "Manual"], group = G1,
+     tooltip = "Auto: guna tetapan Gold bila carta XAUUSD / GOLD. Carta lain guna tetapan Manual.\nGold: paksa tetapan Gold.\nManual: guna nilai yang anda tetapkan di bawah.")
 
-g2 = "Struktur Pasaran"
-showMS   = input.bool(true, "Tunjuk HH/HL/LH/LL, BOS, CHoCH", group = g2)
-msLen    = input.int(5, "Panjang swing", minval = 2, group = g2)
+G2 = "2. Band Highway"
+bwIn     = input.float(8.0, "Kelancaran garisan", minval = 1.0, step = 0.5, group = G2,
+     tooltip = "Nilai besar = garisan lebih licin tetapi lebih lambat ikut harga.")
+lbIn     = input.int(60, "Bilangan lilin dikira", minval = 10, maxval = 499, group = G2)
+devLen   = input.int(100, "Tempoh ATR (untuk lebar band)", minval = 10, group = G2)
+mInIn    = input.float(1.5, "Jarak zon dalam (x ATR)", minval = 0.1, step = 0.1, group = G2)
+mOutIn   = input.float(3.0, "Jarak zon luar (x ATR)", minval = 0.2, step = 0.1, group = G2)
+colSell  = input.color(color.new(#f23645, 70), "Warna zon SELL", group = G2)
+colBuy   = input.color(color.new(#00bcd4, 60), "Warna zon BUY", group = G2)
 
-g3 = "Ketepatan (backtest isyarat Extreme)"
-showTbl  = input.bool(true, "Tunjuk jadual", group = g3)
-slBufIn  = input.float(0.5, "Buffer SL di luar extreme (x ATR)", minval = 0.0, step = 0.1, group = g3)
-maxHold  = input.int(100, "Had masa trade (bar)", minval = 5, group = g3)
+G3 = "3. Label pada carta"
+showExt  = input.bool(true, "Label H Extreme / L Extreme", group = G3)
+pivR     = input.int(3, "Lilin pengesahan Extreme", minval = 1, group = G3,
+     tooltip = "Label muncul selepas sekian lilin, untuk pastikan puncak atau lembah betul-betul terbentuk.")
+showMS   = input.bool(true, "Struktur (HH, HL, LH, LL, BOS, CHoCH)", group = G3)
+msLen    = input.int(5, "Saiz swing struktur", minval = 2, group = G3,
+     tooltip = "Nilai besar = hanya swing besar dikira.")
+showProj = input.bool(true, "Garisan ramalan ke hadapan", group = G3)
+projBars = input.int(30, "Ramalan berapa lilin ke hadapan", minval = 5, maxval = 300, group = G3)
 
-g4 = "Anggaran ke hadapan"
-showProj = input.bool(true, "Tunjuk unjuran band", group = g4)
-projBars = input.int(30, "Bilangan bar ke hadapan", minval = 5, maxval = 300, group = g4)
-slopeLen = input.int(5, "Panjang slope", minval = 2, maxval = 50, group = g4)
-damp     = input.float(0.95, "Redaman slope", minval = 0.5, maxval = 1.0, step = 0.01, group = g4)
+G4 = "4. Entry BUY / SELL"
+showEntry = input.bool(true, "Tunjuk kotak entry (Masuk, SL, TP)", group = G4)
+minScIn   = input.int(60, "Keyakinan minimum untuk entry (%)", minval = 0, maxval = 100, group = G4,
+     tooltip = "Entry hanya ditunjuk bila peratus keyakinan sama atau lebih dari nilai ini. Mod Gold guna 65%.")
+cfWinIn   = input.int(10, "Masa tunggu pengesahan (lilin)", minval = 1, group = G4,
+     tooltip = "Selepas H/L Extreme, setup dibatalkan jika tiada lilin pengesahan dalam tempoh ini.")
+useMS     = input.bool(false, "Mesti searah struktur", group = G4,
+     tooltip = "ON: BUY hanya bila struktur Naik, SELL hanya bila struktur Turun. Isyarat lebih sedikit tetapi lebih ketat.")
+slBufIn   = input.float(0.5, "Jarak SL di luar Extreme (x ATR)", minval = 0.0, step = 0.1, group = G4)
+minSLIn   = input.float(0.0, "SL minimum (dalam harga)", minval = 0.0, step = 0.1, group = G4,
+     tooltip = "Contoh gold: 2.0 bermaksud SL sekurang-kurangnya $2 dari harga masuk. Mod Gold guna minimum 2.0.")
+lineLen   = input.int(20, "Panjang kotak entry (lilin)", minval = 5, group = G4)
+maxHold   = input.int(100, "Had tempoh trade untuk kadar menang (lilin)", minval = 5, group = G4,
+     tooltip = "Jika TP1 dan SL tidak kena dalam tempoh ini, trade ditutup pada harga semasa untuk kiraan kadar menang.")
+rsiLen    = input.int(14, "Tempoh RSI", minval = 2, group = G4)
 
-g5 = "Pengesahan Entry"
-showEntry = input.bool(true, "Tunjuk lokasi entry", group = g5)
-cfWinIn   = input.int(10, "Tempoh tunggu pengesahan (bar)", minval = 1, group = g5)
-useMS     = input.bool(false, "Wajib struktur searah (CHoCH/BOS dulu)", group = g5)
-lineLen   = input.int(20, "Panjang garisan Entry/SL/TP (bar)", minval = 5, group = g5)
+G5 = "5. Penapis waktu & berita"
+useSess  = input.bool(true, "Entry hanya waktu pasaran aktif", group = G5)
+sessStr  = input.session("1500-0100", "Waktu aktif (waktu Malaysia)", group = G5,
+     tooltip = "Asal 15:00 hingga 01:00 = sesi London dan New York. Hanya untuk timeframe minit/jam.")
+spikeIn  = input.float(2.5, "Abaikan lilin terlalu besar (x ATR, 0 = tutup)", minval = 0.0, step = 0.1, group = G5,
+     tooltip = "Lilin yang sangat besar biasanya sebab berita. Entry ditahan 2 lilin selepasnya.")
 
-g6 = "Peratus Keyakinan"
-minScIn   = input.int(60, "Peratus minimum untuk entry (%)", minval = 0, maxval = 100, group = g6)
-rsiLen    = input.int(14, "Panjang RSI", minval = 2, group = g6)
+G6 = "6. Jadual"
+showTbl  = input.bool(true, "Jadual ringkasan", group = G6)
+tblPosIn = input.string("Atas Kanan", "Kedudukan jadual ringkasan", group = G6,
+     options = ["Atas Kanan", "Atas Kiri", "Bawah Kanan", "Bawah Kiri", "Tengah Kanan", "Tengah Kiri"])
+showMTF  = input.bool(true, "Jadual trend semua timeframe", group = G6)
+mtfPosIn = input.string("Bawah Kanan", "Kedudukan jadual timeframe", group = G6,
+     options = ["Atas Kanan", "Atas Kiri", "Bawah Kanan", "Bawah Kiri", "Tengah Kanan", "Tengah Kiri"])
+txtSzIn  = input.string("Kecil", "Saiz tulisan jadual", options = ["Sangat kecil", "Kecil", "Biasa"], group = G6)
+tf1 = input.timeframe("1",   "Timeframe 1", group = G6, inline = "a")
+tf2 = input.timeframe("5",   "2", group = G6, inline = "a")
+tf3 = input.timeframe("15",  "Timeframe 3", group = G6, inline = "b")
+tf4 = input.timeframe("30",  "4", group = G6, inline = "b")
+tf5 = input.timeframe("60",  "Timeframe 5", group = G6, inline = "c")
+tf6 = input.timeframe("240", "6", group = G6, inline = "c")
+tf7 = input.timeframe("D",   "Timeframe 7", group = G6, inline = "d")
 
-g7 = "Preset Aset & Penapis Gold"
-preset   = input.string("Auto", "Preset", options = ["Auto", "Gold (XAUUSD)", "Custom"], group = g7,
-                         tooltip = "Auto: tetapan gold dipakai bila simbol XAU/GOLD. Custom: guna tetapan manual di atas.")
-useSess  = input.bool(true, "Entry hanya waktu sesi aktif", group = g7)
-sessStr  = input.session("1500-0100", "Sesi dibenarkan (waktu Malaysia)", group = g7,
-                         tooltip = "Asal: London + New York (15:00 - 01:00 MYT). Gold paling aktif waktu ini.")
-spikeIn  = input.float(2.5, "Tapis lilin spike/berita (x ATR, 0 = off)", minval = 0.0, step = 0.1, group = g7)
-minSLIn  = input.float(0.0, "SL minimum (dalam harga, contoh gold 2.0 = $2)", minval = 0.0, step = 0.1, group = g7)
-
+// ══════════════════════════════════════════════════════════════════════
+//  2. MOD GOLD
+//  Gold bergerak lebih liar: garisan dibuat lebih licin, band lebih lebar,
+//  SL lebih jauh, RSI 30/70 dan keyakinan minimum lebih tinggi.
+// ══════════════════════════════════════════════════════════════════════
 tk     = str.upper(syminfo.ticker)
-isGold = preset == "Gold (XAUUSD)" or (preset == "Auto" and (str.contains(tk, "XAU") or str.contains(tk, "GOLD")))
+isGold = presetIn == "Gold" or (presetIn == "Auto" and (str.contains(tk, "XAU") or str.contains(tk, "GOLD")))
 
-// Tetapan gold: lebih licin, band lebih lebar (gold suka overshoot), SL lebih jauh (ekor lilin panjang),
-// keyakinan minimum lebih tinggi, RSI 30/70.
 bw       = isGold ? 10.0 : bwIn
 lookback = isGold ? 80   : lbIn
 mInner   = isGold ? 1.8  : mInIn
@@ -67,30 +104,64 @@ rsiOS    = isGold ? 30   : 35
 rsiOB    = isGold ? 70   : 65
 minSL    = isGold ? math.max(minSLIn, 2.0) : minSLIn
 
-g8 = "Jadual Multi-Timeframe (MTF)"
-showMTF  = input.bool(true, "Tunjuk jadual trend semua timeframe", group = g8)
-mtfPosIn = input.string("Bottom Right", "Kedudukan jadual MTF",
-                         options = ["Bottom Right", "Bottom Left", "Top Left", "Middle Right", "Middle Left"], group = g8)
-tf1 = input.timeframe("1",   "TF 1", group = g8, inline = "tfa")
-tf2 = input.timeframe("5",   "TF 2", group = g8, inline = "tfa")
-tf3 = input.timeframe("15",  "TF 3", group = g8, inline = "tfb")
-tf4 = input.timeframe("30",  "TF 4", group = g8, inline = "tfb")
-tf5 = input.timeframe("60",  "TF 5", group = g8, inline = "tfc")
-tf6 = input.timeframe("240", "TF 6", group = g8, inline = "tfc")
-tf7 = input.timeframe("D",   "TF 7", group = g8, inline = "tfd")
-
+// ══════════════════════════════════════════════════════════════════════
+//  3. FUNGSI BANTUAN
+// ══════════════════════════════════════════════════════════════════════
 fmt(float x) => str.tostring(x, format.mintick)
 
-// ═════════ HIGHWAY ═════════
 gauss(float x, float h) => math.exp(-(x * x) / (2.0 * h * h))
 
-float sumW = 0.0
-float sumX = 0.0
-for i = 0 to lookback - 1
-    w = gauss(i, bw)
-    sumW += w
-    sumX += src[i] * w
-mid = sumX / sumW
+// Garisan tengah Highway: purata berwajaran Gaussian (tidak repaint)
+highwayMid() =>
+    float sw = 0.0
+    float sx = 0.0
+    for i = 0 to lookback - 1
+        float wt = gauss(i, bw)
+        sw += wt
+        sx += close[i] * wt
+    sx / sw
+
+// Nama timeframe mudah dibaca: 5 -> M5, 60 -> H1, D -> D1
+tfName(string tf) =>
+    float n = str.tonumber(tf)
+    string r = tf
+    if na(n)
+        r := tf == "D" or tf == "1D" ? "D1" : tf == "W" or tf == "1W" ? "W1" : tf == "M" or tf == "1M" ? "MN" : tf
+    else
+        r := n >= 60 ? "H" + str.tostring(n / 60) : "M" + tf
+    r
+
+posOf(string p) =>
+    switch p
+        "Atas Kiri"    => position.top_left
+        "Bawah Kanan"  => position.bottom_right
+        "Bawah Kiri"   => position.bottom_left
+        "Tengah Kanan" => position.middle_right
+        "Tengah Kiri"  => position.middle_left
+        => position.top_right
+
+txtSz = switch txtSzIn
+    "Sangat kecil" => size.tiny
+    "Biasa"        => size.normal
+    => size.small
+
+// Bar peratus: 70 -> ■■■■■■■□□□
+pctBar(int p) =>
+    int f = math.min(10, math.max(0, math.floor(p / 10)))
+    str.repeat("■", f) + str.repeat("□", 10 - f)
+
+// Satu baris pecahan markah keyakinan
+semak(int pts, string name, int mx) =>
+    (pts > 0 ? "✔ " : "✘ ") + name + "  " + str.tostring(pts) + "/" + str.tostring(mx) + "\n"
+
+kadarMenang(int w, int l) =>
+    int t = w + l
+    t > 0 ? str.tostring(float(w) / t * 100, "#.0") + "%  (" + str.tostring(w) + " dari " + str.tostring(t) + ")" : "Belum ada data"
+
+// ══════════════════════════════════════════════════════════════════════
+//  4. BAND HIGHWAY
+// ══════════════════════════════════════════════════════════════════════
+mid = highwayMid()
 dev = ta.rma(ta.tr(true), devLen)
 
 upInner = mid + dev * mInner
@@ -98,17 +169,23 @@ upOuter = mid + dev * mOuter
 loInner = mid - dev * mInner
 loOuter = mid - dev * mOuter
 
-pUpO = plot(upOuter, "Atas Luar",  colEdge, 2)
-pUpI = plot(upInner, "Atas Dalam", colLine, 2)
-pLoI = plot(loInner, "Bawah Dalam", colLine, 2)
-pLoO = plot(loOuter, "Bawah Luar", colEdge, 2)
-plot(mid, "Tengah", color.new(color.gray, 60), 1, plot.style_circles)
-fill(pUpO, pUpI, colUp, "Isi Zon Atas")
-fill(pLoI, pLoO, colDn, "Isi Zon Bawah")
+colEdge = #1e8c3a
+colIn   = #5d6b7a
+pUpO = plot(upOuter, "Zon SELL (luar)",  colEdge, 2)
+pUpI = plot(upInner, "Zon SELL (dalam)", colIn, 2)
+pLoI = plot(loInner, "Zon BUY (dalam)",  colIn, 2)
+pLoO = plot(loOuter, "Zon BUY (luar)",   colEdge, 2)
+plot(mid, "Garisan tengah", color.new(color.gray, 50), 1, plot.style_circles)
+fill(pUpO, pUpI, colSell, "Isi zon SELL")
+fill(pLoI, pLoO, colBuy, "Isi zon BUY")
 
-// ═════════ H / L EXTREME ═════════
-ph = ta.pivothigh(high, pivR, pivR)
-pl = ta.pivotlow(low, pivR, pivR)
+// ══════════════════════════════════════════════════════════════════════
+//  5. H EXTREME / L EXTREME
+//  Puncak di zon SELL atau lembah di zon BUY. Satu label sahaja untuk
+//  setiap pusingan; label baru hanya selepas harga kembali ke garisan tengah.
+// ══════════════════════════════════════════════════════════════════════
+pivH = ta.pivothigh(high, pivR, pivR)
+pivL = ta.pivotlow(low, pivR, pivR)
 
 var bool armH = true
 var bool armL = true
@@ -117,168 +194,182 @@ if close < mid
 if close > mid
     armL := true
 
-hExt = not na(ph) and armH and ph >= upInner[pivR]
-lExt = not na(pl) and armL and pl <= loInner[pivR]
+hExt = not na(pivH) and armH and pivH >= upInner[pivR]
+lExt = not na(pivL) and armL and pivL <= loInner[pivR]
 
 if hExt
     armH := false
-    if showLbl
-        label.new(bar_index - pivR, ph, "H Extreme", style = label.style_label_down,
-                  color = #e8442e, textcolor = color.white, size = size.small)
+    if showExt
+        label.new(bar_index - pivR, pivH, "H Extreme", style = label.style_label_down,
+                  color = #e8442e, textcolor = color.white, size = size.small,
+                  tooltip = "Puncak di zon SELL. Tunggu lilin merah pengesahan sebelum SELL.")
 if lExt
     armL := false
-    if showLbl
-        label.new(bar_index - pivR, pl, "L Extreme", style = label.style_label_up,
-                  color = #22b14c, textcolor = color.white, size = size.small)
+    if showExt
+        label.new(bar_index - pivR, pivL, "L Extreme", style = label.style_label_up,
+                  color = #22b14c, textcolor = color.white, size = size.small,
+                  tooltip = "Lembah di zon BUY. Tunggu lilin hijau pengesahan sebelum BUY.")
 
-// ═════════ STRUKTUR PASARAN ═════════
-sh = ta.pivothigh(high, msLen, msLen)
-sl = ta.pivotlow(low, msLen, msLen)
+// ══════════════════════════════════════════════════════════════════════
+//  6. STRUKTUR PASARAN (HH / HL / LH / LL, BOS, CHoCH)
+// ══════════════════════════════════════════════════════════════════════
+swH = ta.pivothigh(high, msLen, msLen)
+swL = ta.pivotlow(low, msLen, msLen)
 
-var float lastSH = na
+var float lastSH    = na
 var int   lastSHBar = na
-var float lastSL = na
+var float lastSL    = na
 var int   lastSLBar = na
-var bool  shBroken = true
-var bool  slBroken = true
-var int   trend = 0     // 1 = bullish, -1 = bearish
+var bool  shBroken  = true
+var bool  slBroken  = true
+var int   trend     = 0          // 1 = Naik, -1 = Turun, 0 = belum jelas
 
-bool bosUp = false
-bool bosDn = false
+bool bosUp   = false
+bool bosDn   = false
 bool chochUp = false
 bool chochDn = false
-color noBg = color.new(color.white, 100)
+color noBg   = color.new(color.white, 100)
+color colUpT = color.teal
+color colDnT = color.maroon
 
-if not na(sh)
+if not na(swH)
     if showMS and not na(lastSH)
-        label.new(bar_index - msLen, sh, sh > lastSH ? "HH" : "LH", style = label.style_label_down,
-                  color = noBg, textcolor = sh > lastSH ? color.teal : color.maroon, size = size.tiny)
-    lastSH := sh
+        label.new(bar_index - msLen, swH, swH > lastSH ? "HH" : "LH", style = label.style_label_down,
+                  color = noBg, textcolor = swH > lastSH ? colUpT : colDnT, size = size.tiny)
+    lastSH    := swH
     lastSHBar := bar_index - msLen
-    shBroken := false
+    shBroken  := false
 
-if not na(sl)
+if not na(swL)
     if showMS and not na(lastSL)
-        label.new(bar_index - msLen, sl, sl > lastSL ? "HL" : "LL", style = label.style_label_up,
-                  color = noBg, textcolor = sl > lastSL ? color.teal : color.maroon, size = size.tiny)
-    lastSL := sl
+        label.new(bar_index - msLen, swL, swL > lastSL ? "HL" : "LL", style = label.style_label_up,
+                  color = noBg, textcolor = swL > lastSL ? colUpT : colDnT, size = size.tiny)
+    lastSL    := swL
     lastSLBar := bar_index - msLen
-    slBroken := false
+    slBroken  := false
 
 if not shBroken and not na(lastSH) and close > lastSH
     shBroken := true
-    chochUp := trend == -1
-    bosUp := not chochUp
-    trend := 1
+    chochUp  := trend == -1
+    bosUp    := not chochUp
+    trend    := 1
     if showMS
-        line.new(lastSHBar, lastSH, bar_index, lastSH, color = color.teal, style = line.style_dashed)
+        line.new(lastSHBar, lastSH, bar_index, lastSH, color = colUpT, style = line.style_dashed)
         label.new(math.round((lastSHBar + bar_index) / 2), lastSH, chochUp ? "CHoCH" : "BOS",
-                  style = label.style_label_down, color = noBg, textcolor = color.teal, size = size.small)
+                  style = label.style_label_down, color = noBg, textcolor = colUpT, size = size.small,
+                  tooltip = chochUp ? "CHoCH: trend mungkin bertukar NAIK" : "BOS: trend NAIK bersambung")
 
 if not slBroken and not na(lastSL) and close < lastSL
     slBroken := true
-    chochDn := trend == 1
-    bosDn := not chochDn
-    trend := -1
+    chochDn  := trend == 1
+    bosDn    := not chochDn
+    trend    := -1
     if showMS
-        line.new(lastSLBar, lastSL, bar_index, lastSL, color = color.maroon, style = line.style_dashed)
+        line.new(lastSLBar, lastSL, bar_index, lastSL, color = colDnT, style = line.style_dashed)
         label.new(math.round((lastSLBar + bar_index) / 2), lastSL, chochDn ? "CHoCH" : "BOS",
-                  style = label.style_label_up, color = noBg, textcolor = color.maroon, size = size.small)
+                  style = label.style_label_up, color = noBg, textcolor = colDnT, size = size.small,
+                  tooltip = chochDn ? "CHoCH: trend mungkin bertukar TURUN" : "BOS: trend TURUN bersambung")
 
-// ═════════ PENGESAHAN ENTRY ═════════
-// Langkah 1: H/L Extreme = setup.  Langkah 2: tunggu lilin pengesahan dalam tempoh cfWin bar.
-// BELI  : lilin hijau tutup atas high lilin sebelum, masih di bawah garisan tengah.
-// JUAL  : lilin merah tutup bawah low lilin sebelum, masih di atas garisan tengah.
-// SL di luar extreme (+buffer ATR), TP1 = garisan tengah, TP2 = band dalam bertentangan.
-var bool  buySetup = false
-var int   buySetupBar = na
-var float buyExt = na
-var bool  sellSetup = false
+// ══════════════════════════════════════════════════════════════════════
+//  7. SETUP ENTRY
+//  Langkah 1: H / L Extreme = setup bermula.
+//  Langkah 2: tunggu lilin pengesahan dalam tempoh yang ditetapkan.
+//  Setup dibatalkan jika tamat tempoh atau harga pecah melepasi Extreme.
+// ══════════════════════════════════════════════════════════════════════
+var bool  buySetup     = false
+var int   buySetupBar  = na
+var float buyExt       = na
+var bool  sellSetup    = false
 var int   sellSetupBar = na
-var float sellExt = na
+var float sellExt      = na
 
 if lExt
-    buySetup := true
+    buySetup    := true
     buySetupBar := bar_index
-    buyExt := pl
+    buyExt      := pivL
 if hExt
-    sellSetup := true
+    sellSetup    := true
     sellSetupBar := bar_index
-    sellExt := ph
+    sellExt      := pivH
 
-// setup batal jika tamat tempoh atau extreme dipecahkan
 if buySetup and (bar_index - buySetupBar > cfWin or low < buyExt - dev * slBuf)
     buySetup := false
 if sellSetup and (bar_index - sellSetupBar > cfWin or high > sellExt + dev * slBuf)
     sellSetup := false
 
-// ═════════ PERATUS KEYAKINAN (0-100%) ═════════
-// Zon 20 + Setup Extreme 20 + Lilin pengesahan 15 + Struktur 15 + RSI 10 + Arah garisan tengah 10 + Risk:Reward 10
-slope = (mid - mid[slopeLen]) / slopeLen
-rsi   = ta.rsi(close, rsiLen)
-rsiLo = ta.lowest(rsi, cfWin)
-rsiHi = ta.highest(rsi, cfWin)
-bsLo  = nz(ta.barssince(low <= loInner), 9999)
-bsHi  = nz(ta.barssince(high >= upInner), 9999)
+// ══════════════════════════════════════════════════════════════════════
+//  8. PERATUS KEYAKINAN (0 - 100%)
+//  Zon 20 + Extreme 20 + Lilin pengesahan 15 + Struktur 15
+//  + RSI 10 + Arah garisan tengah 10 + Risk:Reward 10 = 100
+// ══════════════════════════════════════════════════════════════════════
+slope = (mid - mid[5]) / 5
+rsiV  = ta.rsi(close, rsiLen)
+rsiLo = ta.lowest(rsiV, cfWin)
+rsiHi = ta.highest(rsiV, cfWin)
+sinceBuyZone  = nz(ta.barssince(low <= loInner), 9999)
+sinceSellZone = nz(ta.barssince(high >= upInner), 9999)
 
-bullCandle = close > open and close > high[1]
-bearCandle = close < open and close < low[1]
+bullCandle = close > open and close > high[1]     // lilin hijau tutup atas high lilin sebelum
+bearCandle = close < open and close < low[1]      // lilin merah tutup bawah low lilin sebelum
 
-tick(int pts, string name, int mx) => (pts > 0 ? "✔ " : "✘ ") + name + " " + str.tostring(pts) + "/" + str.tostring(mx) + "\n"
-
-// --- BUY
 buySL  = math.min(buyExt - dev * slBuf, close - minSL)
 sellSL = math.max(sellExt + dev * slBuf, close + minSL)
+
+// --- BUY
 float bRR = buySetup and close > buySL ? (mid - close) / (close - buySL) : 0.0
-int bZ = bsLo <= cfWin ? 20 : 0
+int bZ = sinceBuyZone <= cfWin ? 20 : 0
 int bE = buySetup ? 20 : 0
 int bC = bullCandle ? 15 : 0
 int bS = trend == 1 ? 15 : trend == 0 ? 7 : 0
-int bM = rsiLo < rsiOS and rsi > rsi[1] ? 10 : 0
+int bM = rsiLo < rsiOS and rsiV > rsiV[1] ? 10 : 0
 int bD = slope > 0 ? 10 : slope > slope[1] ? 5 : 0
 int bR = bRR >= 1.0 ? 10 : bRR >= 0.7 ? 5 : 0
 int buyPct = bZ + bE + bC + bS + bM + bD + bR
-string buyWhy = tick(bZ, "Harga sentuh zon beli", 20) + tick(bE, "Setup L Extreme", 20) +
-                 tick(bC, "Lilin pengesahan", 15) + tick(bS, "Struktur bullish", 15) +
-                 tick(bM, "RSI pulih dari bawah " + str.tostring(rsiOS), 10) + tick(bD, "Garisan tengah naik/melandai", 10) +
-                 tick(bR, "Risk:Reward ke TP1", 10)
+string buyWhy = semak(bZ, "Harga sentuh zon BUY", 20) + semak(bE, "Ada L Extreme", 20) +
+     semak(bC, "Lilin hijau pengesahan", 15) + semak(bS, "Struktur naik", 15) +
+     semak(bM, "RSI naik semula dari bawah " + str.tostring(rsiOS), 10) +
+     semak(bD, "Garisan tengah naik / mula mendatar", 10) + semak(bR, "Untung ke TP1 >= risiko", 10)
 
 // --- SELL
 float sRR = sellSetup and close < sellSL ? (close - mid) / (sellSL - close) : 0.0
-int sZ = bsHi <= cfWin ? 20 : 0
+int sZ = sinceSellZone <= cfWin ? 20 : 0
 int sE = sellSetup ? 20 : 0
 int sC = bearCandle ? 15 : 0
 int sS = trend == -1 ? 15 : trend == 0 ? 7 : 0
-int sM = rsiHi > rsiOB and rsi < rsi[1] ? 10 : 0
+int sM = rsiHi > rsiOB and rsiV < rsiV[1] ? 10 : 0
 int sD = slope < 0 ? 10 : slope < slope[1] ? 5 : 0
 int sR = sRR >= 1.0 ? 10 : sRR >= 0.7 ? 5 : 0
 int sellPct = sZ + sE + sC + sS + sM + sD + sR
-string sellWhy = tick(sZ, "Harga sentuh zon jual", 20) + tick(sE, "Setup H Extreme", 20) +
-                 tick(sC, "Lilin pengesahan", 15) + tick(sS, "Struktur bearish", 15) +
-                 tick(sM, "RSI turun dari atas " + str.tostring(rsiOB), 10) + tick(sD, "Garisan tengah turun/melandai", 10) +
-                 tick(sR, "Risk:Reward ke TP1", 10)
+string sellWhy = semak(sZ, "Harga sentuh zon SELL", 20) + semak(sE, "Ada H Extreme", 20) +
+     semak(sC, "Lilin merah pengesahan", 15) + semak(sS, "Struktur turun", 15) +
+     semak(sM, "RSI turun semula dari atas " + str.tostring(rsiOB), 10) +
+     semak(sD, "Garisan tengah turun / mula mendatar", 10) + semak(sR, "Untung ke TP1 >= risiko", 10)
 
-inSess  = not timeframe.isintraday or not na(time(timeframe.period, sessStr, "Asia/Kuala_Lumpur"))
-sessOK  = not useSess or inSess
-spike   = spikeIn > 0 and (high - low) > dev * spikeIn
-filtOK  = sessOK and not spike and not spike[1]
+// ══════════════════════════════════════════════════════════════════════
+//  9. PENAPIS & ENTRY DISAHKAN
+// ══════════════════════════════════════════════════════════════════════
+inSess = not timeframe.isintraday or not na(time(timeframe.period, sessStr, "Asia/Kuala_Lumpur"))
+sessOK = not useSess or inSess
+spike  = spikeIn > 0 and (high - low) > dev * spikeIn
+filtOK = sessOK and not spike and not spike[1]
 
 buyOK  = filtOK and buySetup and bullCandle and close < mid and (not useMS or trend == 1) and buyPct >= minScore
 sellOK = filtOK and sellSetup and bearCandle and close > mid and (not useMS or trend == -1) and sellPct >= minScore
 
-var string lastSig = "-"
-
-drawEntry(bool isBuy, float entry, float slP, float tp1, float tp2, int pct, string why) =>
+drawEntry(bool isBuy, float entry, float slP, float tp1, float tp2, int conf, string why) =>
     float risk = math.abs(entry - slP)
     string rr1 = risk > 0 ? str.tostring(math.abs(tp1 - entry) / risk, "#.0") : "-"
     string rr2 = risk > 0 ? str.tostring(math.abs(tp2 - entry) / risk, "#.0") : "-"
-    string txt = (isBuy ? "BUY " : "SELL ") + str.tostring(pct) + "%" + "\nEntry " + fmt(entry) + "\nSL " + fmt(slP) + " (" + fmt(math.abs(entry - slP)) + ")" +
-                 "\nTP1 " + fmt(tp1) + " (1:" + rr1 + ")" + "\nTP2 " + fmt(tp2) + " (1:" + rr2 + ")"
+    string txt = (isBuy ? "BUY  " : "SELL  ") + str.tostring(conf) + "%" +
+         "\nMasuk  " + fmt(entry) +
+         "\nSL  " + fmt(slP) + "  (risiko " + fmt(risk) + ")" +
+         "\nTP1  " + fmt(tp1) + "  (1:" + rr1 + ")" +
+         "\nTP2  " + fmt(tp2) + "  (1:" + rr2 + ")"
     label.new(bar_index, isBuy ? low - dev * 0.3 : high + dev * 0.3, txt,
               style = isBuy ? label.style_label_up : label.style_label_down,
-              color = isBuy ? color.new(#089981, 0) : color.new(#f23645, 0),
-              textcolor = color.white, size = size.small, textalign = text.align_left,
-              tooltip = "Keyakinan " + str.tostring(pct) + "%\n" + why)
+              color = isBuy ? #089981 : #f23645, textcolor = color.white,
+              size = size.small, textalign = text.align_left,
+              tooltip = "Keyakinan " + str.tostring(conf) + "%\n\n" + why)
     int x2 = bar_index + lineLen
     lE = line.new(bar_index, entry, x2, entry, color = color.white, width = 2)
     lS = line.new(bar_index, slP, x2, slP, color = #f23645, width = 2)
@@ -287,16 +378,11 @@ drawEntry(bool isBuy, float entry, float slP, float tp1, float tp2, int pct, str
     linefill.new(lE, lS, color.new(#f23645, 85))
     linefill.new(lE, lT, color.new(#089981, 85))
 
-// ═════════ KETEPATAN (BACKTEST ENTRY YANG DISAHKAN) ═════════
-// Menang = TP1 kena dahulu. Kalah = SL kena dahulu (TP & SL pada lilin sama dikira kalah).
-var bool  sOpen = false
-var float sEntry = na
-var float sTP = na
-var float sSL = na
-var int   sBar = na
-var int   sWin = 0
-var int   sLoss = 0
-
+// ══════════════════════════════════════════════════════════════════════
+//  10. KADAR MENANG (uji semula entry yang disahkan)
+//  Menang = TP1 kena dahulu. Kalah = SL kena dahulu.
+//  Jika TP1 dan SL kena pada lilin yang sama, dikira kalah.
+// ══════════════════════════════════════════════════════════════════════
 var bool  bOpen = false
 var float bEntry = na
 var float bTP = na
@@ -305,19 +391,13 @@ var int   bBar = na
 var int   bWin = 0
 var int   bLoss = 0
 
-if sOpen and bar_index > sBar
-    if high >= sSL
-        sLoss += 1
-        sOpen := false
-    else if low <= sTP
-        sWin += 1
-        sOpen := false
-    else if bar_index - sBar >= maxHold
-        if close < sEntry
-            sWin += 1
-        else
-            sLoss += 1
-        sOpen := false
+var bool  sOpen = false
+var float sEntry = na
+var float sTP = na
+var float sSL = na
+var int   sBar = na
+var int   sWin = 0
+var int   sLoss = 0
 
 if bOpen and bar_index > bBar
     if low <= bSL
@@ -333,33 +413,50 @@ if bOpen and bar_index > bBar
             bLoss += 1
         bOpen := false
 
+if sOpen and bar_index > sBar
+    if high >= sSL
+        sLoss += 1
+        sOpen := false
+    else if low <= sTP
+        sWin += 1
+        sOpen := false
+    else if bar_index - sBar >= maxHold
+        if close < sEntry
+            sWin += 1
+        else
+            sLoss += 1
+        sOpen := false
+
+var string lastSig = "Belum ada"
+
 if buyOK
     buySetup := false
-    float slP = buySL
     if showEntry
-        drawEntry(true, close, slP, mid, upInner, buyPct, buyWhy)
+        drawEntry(true, close, buySL, mid, upInner, buyPct, buyWhy)
     lastSig := "BUY " + str.tostring(buyPct) + "% @ " + fmt(close)
     if not bOpen
-        bOpen := true
+        bOpen  := true
         bEntry := close
-        bTP := mid
-        bSL := slP
-        bBar := bar_index
+        bTP    := mid
+        bSL    := buySL
+        bBar   := bar_index
 
 if sellOK
     sellSetup := false
-    float slP = sellSL
     if showEntry
-        drawEntry(false, close, slP, mid, loInner, sellPct, sellWhy)
+        drawEntry(false, close, sellSL, mid, loInner, sellPct, sellWhy)
     lastSig := "SELL " + str.tostring(sellPct) + "% @ " + fmt(close)
     if not sOpen
-        sOpen := true
+        sOpen  := true
         sEntry := close
-        sTP := mid
-        sSL := slP
-        sBar := bar_index
+        sTP    := mid
+        sSL    := sellSL
+        sBar   := bar_index
 
-// ═════════ ANGGARAN KE HADAPAN ═════════
+// ══════════════════════════════════════════════════════════════════════
+//  11. RAMALAN KE HADAPAN
+//  Sambung arah garisan tengah sekarang, semakin perlahan ke hadapan.
+// ══════════════════════════════════════════════════════════════════════
 var polyline pM = na
 var polyline pU = na
 var polyline pL = na
@@ -376,7 +473,7 @@ if barstate.islast and showProj
     float s = slope
     for k = 0 to projBars
         if k > 0
-            s *= damp
+            s *= 0.95
             m += s
         ptsM.push(chart.point.from_index(bar_index + k, m))
         ptsU.push(chart.point.from_index(bar_index + k, m + dev * mInner))
@@ -386,184 +483,172 @@ if barstate.islast and showProj
     pU := polyline.new(ptsU, line_color = color.new(#f23645, 20), line_style = line.style_dotted, line_width = 2)
     pL := polyline.new(ptsL, line_color = color.new(#00bcd4, 20), line_style = line.style_dotted, line_width = 2)
 
-// ═════════ JADUAL ═════════
-pct(int w, int l) =>
-    int t = w + l
-    t > 0 ? str.tostring(float(w) / t * 100, "#.0") + "% (" + str.tostring(w) + "/" + str.tostring(t) + ")" : "tiada data"
+// ══════════════════════════════════════════════════════════════════════
+//  12. JADUAL RINGKASAN
+// ══════════════════════════════════════════════════════════════════════
+trendTxt = trend == 1 ? "▲ Naik" : trend == -1 ? "▼ Turun" : "Belum jelas"
+zoneTxt  = close > upInner ? "Dalam zon SELL (mahal)" : close < loInner ? "Dalam zon BUY (murah)" : "Di tengah"
 
-zoneTxt = close > upInner ? "Zon ATAS (jual)" : close < loInner ? "Zon BAWAH (beli)" : "Tengah"
-trendTxt = trend == 1 ? "Bullish" : trend == -1 ? "Bearish" : "Belum jelas"
-
-biasTxt() =>
-    string r = "Neutral - tunggu harga ke zon"
+cadangan() =>
+    string r = "Tunggu (trend belum jelas)"
     if trend == 1 and close < loInner
-        r := "BELI - pullback searah trend"
+        r := "BUY (harga murah, trend naik)"
     else if trend == -1 and close > upInner
-        r := "JUAL - pullback searah trend"
+        r := "SELL (harga mahal, trend turun)"
     else if trend == 1 and close > upInner
-        r := "Bullish tapi terlebih beli - jangan kejar"
+        r := "Jangan kejar BUY (terlalu tinggi)"
     else if trend == -1 and close < loInner
-        r := "Bearish tapi terlebih jual - jangan kejar"
+        r := "Jangan kejar SELL (terlalu rendah)"
     else if trend == 1
-        r := "Bullish - tunggu turun ke zon bawah"
+        r := "Tunggu harga turun ke zon BUY"
     else if trend == -1
-        r := "Bearish - tunggu naik ke zon atas"
+        r := "Tunggu harga naik ke zon SELL"
     r
 
-var table tb = table.new(position.top_right, 2, 15, bgcolor = color.new(#131722, 10),
+statusTxt = buySetup ? "Tunggu lilin hijau untuk BUY" : sellSetup ? "Tunggu lilin merah untuk SELL" : "Tiada setup"
+filterTxt = not sessOK ? "Luar waktu aktif - tiada entry" : spike or spike[1] ? "Lilin berita - tunggu" : "OK"
+
+row(table t, int r, string k, string v, color c, string tip) =>
+    table.cell(t, 0, r, k, text_color = color.silver, text_size = txtSz, text_halign = text.align_left)
+    table.cell(t, 1, r, v, text_color = c, text_size = txtSz, text_halign = text.align_left, tooltip = tip)
+
+var table tb = table.new(posOf(tblPosIn), 2, 15, bgcolor = color.new(#131722, 10),
                          border_color = color.new(color.gray, 70), border_width = 1)
 if barstate.islast and showTbl
-    table.cell(tb, 0, 0, "HIGHWAY " + syminfo.ticker, text_color = color.white, text_size = size.small)
-    table.cell(tb, 1, 0, timeframe.period, text_color = color.white, text_size = size.small)
-    table.cell(tb, 0, 1, "Struktur", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 1, trendTxt, text_size = size.small,
-               text_color = trend == 1 ? color.lime : trend == -1 ? color.red : color.silver)
-    table.cell(tb, 0, 2, "Kedudukan", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 2, zoneTxt, text_color = color.white, text_size = size.small)
-    table.cell(tb, 0, 3, "Bias", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 3, biasTxt(), text_color = color.yellow, text_size = size.small)
-    table.cell(tb, 0, 4, "Zon jual bermula", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 4, fmt(upInner), text_color = #f23645, text_size = size.small)
-    table.cell(tb, 0, 5, "Zon beli bermula", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 5, fmt(loInner), text_color = #00bcd4, text_size = size.small)
-    table.cell(tb, 0, 6, "Anggaran tengah +" + str.tostring(projBars) + " bar", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 6, showProj ? fmt(projEnd) : "-", text_color = color.white, text_size = size.small)
-    table.cell(tb, 0, 7, "Ketepatan SELL (entry)", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 7, pct(sWin, sLoss), text_color = color.white, text_size = size.small)
-    table.cell(tb, 0, 8, "Ketepatan BUY (entry)", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 8, pct(bWin, bLoss), text_color = color.white, text_size = size.small)
-    table.cell(tb, 0, 9, "Entry terakhir", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 9, lastSig, text_color = color.yellow, text_size = size.small)
-    table.cell(tb, 0, 10, "Status setup", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 10, buySetup ? "Tunggu pengesahan BUY" : sellSetup ? "Tunggu pengesahan SELL" : "Tiada setup",
-               text_color = buySetup ? color.lime : sellSetup ? color.red : color.silver, text_size = size.small)
-    table.cell(tb, 0, 11, "Keyakinan BUY", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 11, str.tostring(buyPct) + "%", text_size = size.small, tooltip = buyWhy,
-               text_color = buyPct >= minScore ? color.lime : buyPct >= 40 ? color.yellow : color.gray)
-    table.cell(tb, 0, 12, "Keyakinan SELL", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 12, str.tostring(sellPct) + "%", text_size = size.small, tooltip = sellWhy,
-               text_color = sellPct >= minScore ? color.red : sellPct >= 40 ? color.yellow : color.gray)
-    table.cell(tb, 0, 13, "Preset", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 13, (isGold ? "GOLD" : "Standard") + " (min " + str.tostring(minScore) + "%)",
-               text_color = isGold ? color.orange : color.white, text_size = size.small)
-    table.cell(tb, 0, 14, "Penapis", text_color = color.silver, text_size = size.small)
-    table.cell(tb, 1, 14, not sessOK ? "Luar sesi - jangan entry" : spike or spike[1] ? "Lilin spike - tunggu" : "OK",
-               text_color = filtOK ? color.lime : color.orange, text_size = size.small)
+    table.cell(tb, 0, 0, "HIGHWAY+   " + syminfo.ticker + "   " + tfName(timeframe.period),
+               text_color = color.white, text_size = txtSz, bgcolor = color.new(#2a2e39, 0))
+    table.merge_cells(tb, 0, 0, 1, 0)
+    row(tb, 1, "Trend", trendTxt, trend == 1 ? color.lime : trend == -1 ? color.red : color.silver,
+         "Ikut struktur pasaran (pecahan swing terakhir)")
+    row(tb, 2, "Harga sekarang", zoneTxt, color.white, "")
+    row(tb, 3, "Cadangan", cadangan(), color.yellow, "")
+    row(tb, 4, "Keyakinan BUY", str.tostring(buyPct) + "%  " + pctBar(buyPct),
+         buyPct >= minScore ? color.lime : buyPct >= 40 ? color.yellow : color.gray, buyWhy)
+    row(tb, 5, "Keyakinan SELL", str.tostring(sellPct) + "%  " + pctBar(sellPct),
+         sellPct >= minScore ? color.red : sellPct >= 40 ? color.yellow : color.gray, sellWhy)
+    row(tb, 6, "Status", statusTxt, buySetup ? color.lime : sellSetup ? color.red : color.silver, "")
+    row(tb, 7, "Penapis", filterTxt, filtOK ? color.lime : color.orange, "")
+    row(tb, 8, "Zon SELL bermula", fmt(upInner), #f23645, "")
+    row(tb, 9, "Zon BUY bermula", fmt(loInner), #00bcd4, "")
+    row(tb, 10, "Ramalan " + str.tostring(projBars) + " lilin", showProj ? fmt(projEnd) : "-", color.white,
+         "Anggaran garisan tengah jika arah sekarang berterusan")
+    row(tb, 11, "Kadar menang BUY", kadarMenang(bWin, bLoss), color.white, "Uji semula pada data di carta")
+    row(tb, 12, "Kadar menang SELL", kadarMenang(sWin, sLoss), color.white, "Uji semula pada data di carta")
+    row(tb, 13, "Isyarat terakhir", lastSig, color.yellow, "")
+    row(tb, 14, "Mod", (isGold ? "GOLD" : "Manual") + "  (entry min " + str.tostring(minScore) + "%)",
+         isGold ? color.orange : color.white, "")
 
-
-// ═════════ JADUAL MULTI-TIMEFRAME ═════════
-// Setiap TF: Struktur (BOS terakhir) + Arah garisan Highway + Harga atas/bawah garisan tengah.
-// Undi 3 faktor: >= +2 = BUY, <= -2 = SELL, selain itu NEUTRAL.
+// ══════════════════════════════════════════════════════════════════════
+//  13. JADUAL TREND SEMUA TIMEFRAME
+//  Setiap timeframe diundi 3 faktor:
+//   - Struktur  : arah pecahan swing terakhir
+//   - Arah      : garisan tengah naik atau turun
+//   - Harga     : di atas atau di bawah garisan tengah
+//  2 atau 3 faktor naik = BUY, 2 atau 3 faktor turun = SELL, selain itu TUNGGU.
+// ══════════════════════════════════════════════════════════════════════
 mtfCalc() =>
-    float sw = 0.0
-    float sx = 0.0
-    for i = 0 to lookback - 1
-        float wt = gauss(i, bw)
-        sw += wt
-        sx += close[i] * wt
-    float m = sx / sw
-    float d = ta.rma(ta.tr(true), devLen)
+    float m  = highwayMid()
+    float d  = ta.rma(ta.tr(true), devLen)
     float hp = ta.pivothigh(high, msLen, msLen)
     float lp = ta.pivotlow(low, msLen, msLen)
     var float lastH = na
     var float lastL = na
-    var int tr = 0
+    var int   stv  = 0
     if not na(hp)
         lastH := hp
     if not na(lp)
         lastL := lp
     if not na(lastH) and close > lastH
-        tr := 1
+        stv  := 1
         lastH := na
     if not na(lastL) and close < lastL
-        tr := -1
+        stv  := -1
         lastL := na
-    int sl_ = m > m[3] ? 1 : m < m[3] ? -1 : 0
-    int ps = close > m ? 1 : close < m ? -1 : 0
-    int zn = close > m + d * mInner ? 1 : close < m - d * mInner ? -1 : 0
-    [tr, sl_, ps, zn]
+    int arah  = m > m[3] ? 1 : m < m[3] ? -1 : 0
+    int harga = close > m ? 1 : close < m ? -1 : 0
+    int zon   = close > m + d * mInner ? 1 : close < m - d * mInner ? -1 : 0
+    [stv, arah, harga, zon]
 
-verdict(int a, int b, int c) =>
+undi(int a, int b, int c) =>
     int v = nz(a) + nz(b) + nz(c)
     v >= 2 ? 1 : v <= -2 ? -1 : 0
 
-tfName(string tf) =>
-    float n = str.tonumber(tf)
-    na(n) ? (tf == "D" or tf == "1D" ? "D1" : tf == "W" or tf == "1W" ? "W1" : tf == "M" or tf == "1M" ? "MN" : tf) :
-         n >= 60 ? "H" + str.tostring(n / 60) : "M" + tf
+[s1, a1, h1, z1] = request.security(syminfo.tickerid, tf1, mtfCalc())
+[s2, a2, h2, z2] = request.security(syminfo.tickerid, tf2, mtfCalc())
+[s3, a3, h3, z3] = request.security(syminfo.tickerid, tf3, mtfCalc())
+[s4, a4, h4, z4] = request.security(syminfo.tickerid, tf4, mtfCalc())
+[s5, a5, h5, z5] = request.security(syminfo.tickerid, tf5, mtfCalc())
+[s6, a6, h6, z6] = request.security(syminfo.tickerid, tf6, mtfCalc())
+[s7, a7, h7, z7] = request.security(syminfo.tickerid, tf7, mtfCalc())
 
-[a1, b1, c1, z1] = request.security(syminfo.tickerid, tf1, mtfCalc())
-[a2, b2, c2, z2] = request.security(syminfo.tickerid, tf2, mtfCalc())
-[a3, b3, c3, z3] = request.security(syminfo.tickerid, tf3, mtfCalc())
-[a4, b4, c4, z4] = request.security(syminfo.tickerid, tf4, mtfCalc())
-[a5, b5, c5, z5] = request.security(syminfo.tickerid, tf5, mtfCalc())
-[a6, b6, c6, z6] = request.security(syminfo.tickerid, tf6, mtfCalc())
-[a7, b7, c7, z7] = request.security(syminfo.tickerid, tf7, mtfCalc())
-
-v1 = verdict(a1, b1, c1)
-v2 = verdict(a2, b2, c2)
-v3 = verdict(a3, b3, c3)
-v4 = verdict(a4, b4, c4)
-v5 = verdict(a5, b5, c5)
-v6 = verdict(a6, b6, c6)
-v7 = verdict(a7, b7, c7)
+v1 = undi(s1, a1, h1)
+v2 = undi(s2, a2, h2)
+v3 = undi(s3, a3, h3)
+v4 = undi(s4, a4, h4)
+v5 = undi(s5, a5, h5)
+v6 = undi(s6, a6, h6)
+v7 = undi(s7, a7, h7)
 
 int nBuy  = (v1 == 1 ? 1 : 0) + (v2 == 1 ? 1 : 0) + (v3 == 1 ? 1 : 0) + (v4 == 1 ? 1 : 0) +
-             (v5 == 1 ? 1 : 0) + (v6 == 1 ? 1 : 0) + (v7 == 1 ? 1 : 0)
+     (v5 == 1 ? 1 : 0) + (v6 == 1 ? 1 : 0) + (v7 == 1 ? 1 : 0)
 int nSell = (v1 == -1 ? 1 : 0) + (v2 == -1 ? 1 : 0) + (v3 == -1 ? 1 : 0) + (v4 == -1 ? 1 : 0) +
-             (v5 == -1 ? 1 : 0) + (v6 == -1 ? 1 : 0) + (v7 == -1 ? 1 : 0)
-int nNeu  = 7 - nBuy - nSell
+     (v5 == -1 ? 1 : 0) + (v6 == -1 ? 1 : 0) + (v7 == -1 ? 1 : 0)
 
-mtfRow(table t, int r, string tf, int tr, int sl_, int zn, int v) =>
-    table.cell(t, 0, r, tfName(tf), text_color = color.white, text_size = size.small)
-    table.cell(t, 1, r, tr == 1 ? "Bullish" : tr == -1 ? "Bearish" : "-", text_size = size.small,
-               text_color = tr == 1 ? color.lime : tr == -1 ? color.red : color.silver)
-    table.cell(t, 2, r, sl_ == 1 ? "▲ Naik" : sl_ == -1 ? "▼ Turun" : "► Rata", text_size = size.small,
-               text_color = sl_ == 1 ? color.lime : sl_ == -1 ? color.red : color.silver)
-    table.cell(t, 3, r, zn == 1 ? "Zon Jual" : zn == -1 ? "Zon Beli" : "Tengah", text_size = size.small,
+mtfRow(table t, int r, string tf, int st, int ar, int zn, int v) =>
+    table.cell(t, 0, r, tfName(tf), text_color = color.white, text_size = txtSz)
+    table.cell(t, 1, r, st == 1 ? "Naik" : st == -1 ? "Turun" : "-", text_size = txtSz,
+               text_color = st == 1 ? color.lime : st == -1 ? color.red : color.silver)
+    table.cell(t, 2, r, ar == 1 ? "▲" : ar == -1 ? "▼" : "►", text_size = txtSz,
+               text_color = ar == 1 ? color.lime : ar == -1 ? color.red : color.silver)
+    table.cell(t, 3, r, zn == 1 ? "Zon SELL" : zn == -1 ? "Zon BUY" : "Tengah", text_size = txtSz,
                text_color = zn == 1 ? #f23645 : zn == -1 ? #00bcd4 : color.silver)
-    table.cell(t, 4, r, v == 1 ? "BUY" : v == -1 ? "SELL" : "NEUTRAL", text_color = color.white, text_size = size.small,
+    table.cell(t, 4, r, v == 1 ? "BUY" : v == -1 ? "SELL" : "TUNGGU", text_color = color.white, text_size = txtSz,
                bgcolor = v == 1 ? #089981 : v == -1 ? #f23645 : color.new(color.gray, 40))
 
-mtfPos = mtfPosIn == "Bottom Left" ? position.bottom_left : mtfPosIn == "Top Left" ? position.top_left :
-         mtfPosIn == "Middle Right" ? position.middle_right : mtfPosIn == "Middle Left" ? position.middle_left :
-         position.bottom_right
-
-var table mt = table.new(mtfPos, 5, 9, bgcolor = color.new(#131722, 10),
+var table mt = table.new(posOf(mtfPosIn), 5, 9, bgcolor = color.new(#131722, 10),
                          border_color = color.new(color.gray, 70), border_width = 1)
 if barstate.islast and showMTF
-    table.cell(mt, 0, 0, "TF", text_color = color.silver, text_size = size.small)
-    table.cell(mt, 1, 0, "Struktur", text_color = color.silver, text_size = size.small)
-    table.cell(mt, 2, 0, "Highway", text_color = color.silver, text_size = size.small)
-    table.cell(mt, 3, 0, "Zon", text_color = color.silver, text_size = size.small)
-    table.cell(mt, 4, 0, "Trend", text_color = color.silver, text_size = size.small)
-    mtfRow(mt, 1, tf1, a1, b1, z1, v1)
-    mtfRow(mt, 2, tf2, a2, b2, z2, v2)
-    mtfRow(mt, 3, tf3, a3, b3, z3, v3)
-    mtfRow(mt, 4, tf4, a4, b4, z4, v4)
-    mtfRow(mt, 5, tf5, a5, b5, z5, v5)
-    mtfRow(mt, 6, tf6, a6, b6, z6, v6)
-    mtfRow(mt, 7, tf7, a7, b7, z7, v7)
-    string ov = nBuy >= 5 ? "KUAT BUY" : nSell >= 5 ? "KUAT SELL" : nBuy > nSell ? "Condong BUY" :
-                 nSell > nBuy ? "Condong SELL" : "Bercampur - elak"
-    table.cell(mt, 0, 8, ov + "  (BUY " + str.tostring(nBuy) + " | SELL " + str.tostring(nSell) + " | NEU " +
-               str.tostring(nNeu) + ")", text_color = color.white, text_size = size.small,
+    color hd = color.new(#2a2e39, 0)
+    table.cell(mt, 0, 0, "Masa",     text_color = color.silver, text_size = txtSz, bgcolor = hd)
+    table.cell(mt, 1, 0, "Struktur", text_color = color.silver, text_size = txtSz, bgcolor = hd)
+    table.cell(mt, 2, 0, "Arah",     text_color = color.silver, text_size = txtSz, bgcolor = hd)
+    table.cell(mt, 3, 0, "Harga di", text_color = color.silver, text_size = txtSz, bgcolor = hd)
+    table.cell(mt, 4, 0, "Isyarat",  text_color = color.silver, text_size = txtSz, bgcolor = hd)
+    mtfRow(mt, 1, tf1, s1, a1, z1, v1)
+    mtfRow(mt, 2, tf2, s2, a2, z2, v2)
+    mtfRow(mt, 3, tf3, s3, a3, z3, v3)
+    mtfRow(mt, 4, tf4, s4, a4, z4, v4)
+    mtfRow(mt, 5, tf5, s5, a5, z5, v5)
+    mtfRow(mt, 6, tf6, s6, a6, z6, v6)
+    mtfRow(mt, 7, tf7, s7, a7, z7, v7)
+    string ov = nBuy >= 5 ? "KUAT BUY: " + str.tostring(nBuy) + " dari 7 setuju" :
+         nSell >= 5 ? "KUAT SELL: " + str.tostring(nSell) + " dari 7 setuju" :
+         nBuy > nSell ? "Condong BUY  (BUY " + str.tostring(nBuy) + ", SELL " + str.tostring(nSell) + ")" :
+         nSell > nBuy ? "Condong SELL  (SELL " + str.tostring(nSell) + ", BUY " + str.tostring(nBuy) + ")" :
+         "Bercampur - lebih baik tunggu"
+    table.cell(mt, 0, 8, ov, text_color = color.white, text_size = txtSz,
                bgcolor = nBuy > nSell ? color.new(#089981, 30) : nSell > nBuy ? color.new(#f23645, 30) : color.new(color.gray, 50))
     table.merge_cells(mt, 0, 8, 4, 8)
 
-// ═════════ ALERT ═════════
-alertcondition(nBuy >= 5 and nBuy[1] < 5, "MTF KUAT BUY", "Highway: 5+ timeframe searah BUY")
-alertcondition(nSell >= 5 and nSell[1] < 5, "MTF KUAT SELL", "Highway: 5+ timeframe searah SELL")
-// Untuk mesej dengan peratus: Create Alert -> pilih "Any alert() function call"
+// ══════════════════════════════════════════════════════════════════════
+//  14. ALERT
+//  Cara pasang: butang Alert -> Condition: Highway+ -> pilih jenis.
+//  Untuk mesej lengkap (peratus, Masuk, SL, TP), pilih "Any alert() function call".
+// ══════════════════════════════════════════════════════════════════════
 if buyOK
-    alert("Highway+ " + syminfo.ticker + " BUY " + str.tostring(buyPct) + "% | Entry " + fmt(close) +
-          " SL " + fmt(buySL) + " TP1 " + fmt(mid), alert.freq_once_per_bar_close)
+    alert("Highway+ " + syminfo.ticker + " " + tfName(timeframe.period) + ": BUY " + str.tostring(buyPct) + "%" +
+         " | Masuk " + fmt(close) + " | SL " + fmt(buySL) + " | TP1 " + fmt(mid) + " | TP2 " + fmt(upInner),
+         alert.freq_once_per_bar_close)
 if sellOK
-    alert("Highway+ " + syminfo.ticker + " SELL " + str.tostring(sellPct) + "% | Entry " + fmt(close) +
-          " SL " + fmt(sellSL) + " TP1 " + fmt(mid), alert.freq_once_per_bar_close)
-alertcondition(hExt, "H Extreme", "Highway: H Extreme disahkan (zon jual)")
-alertcondition(lExt, "L Extreme", "Highway: L Extreme disahkan (zon beli)")
-alertcondition(buyOK, "ENTRY BUY disahkan", "Highway: ENTRY BUY disahkan")
-alertcondition(sellOK, "ENTRY SELL disahkan", "Highway: ENTRY SELL disahkan")
-alertcondition(bosUp or chochUp, "Struktur pecah ke atas", "Highway: BOS/CHoCH ke atas")
-alertcondition(bosDn or chochDn, "Struktur pecah ke bawah", "Highway: BOS/CHoCH ke bawah")
+    alert("Highway+ " + syminfo.ticker + " " + tfName(timeframe.period) + ": SELL " + str.tostring(sellPct) + "%" +
+         " | Masuk " + fmt(close) + " | SL " + fmt(sellSL) + " | TP1 " + fmt(mid) + " | TP2 " + fmt(loInner),
+         alert.freq_once_per_bar_close)
+
+alertcondition(buyOK, "1. BUY disahkan", "Highway+: BUY disahkan")
+alertcondition(sellOK, "2. SELL disahkan", "Highway+: SELL disahkan")
+alertcondition(lExt, "3. L Extreme (lembah di zon BUY)", "Highway+: L Extreme - bersedia untuk BUY")
+alertcondition(hExt, "4. H Extreme (puncak di zon SELL)", "Highway+: H Extreme - bersedia untuk SELL")
+alertcondition(bosUp or chochUp, "5. Struktur pecah ke atas", "Highway+: struktur pecah ke atas (BOS/CHoCH)")
+alertcondition(bosDn or chochDn, "6. Struktur pecah ke bawah", "Highway+: struktur pecah ke bawah (BOS/CHoCH)")
+alertcondition(nBuy >= 5 and nBuy[1] < 5, "7. Timeframe KUAT BUY", "Highway+: 5 atau lebih timeframe tunjuk BUY")
+alertcondition(nSell >= 5 and nSell[1] < 5, "8. Timeframe KUAT SELL", "Highway+: 5 atau lebih timeframe tunjuk SELL")
