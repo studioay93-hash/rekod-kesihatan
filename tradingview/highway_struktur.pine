@@ -32,6 +32,14 @@ projBars = input.int(30, "Bilangan bar ke hadapan", minval = 5, maxval = 300, gr
 slopeLen = input.int(5, "Panjang slope", minval = 2, maxval = 50, group = g4)
 damp     = input.float(0.95, "Redaman slope", minval = 0.5, maxval = 1.0, step = 0.01, group = g4)
 
+g5 = "Pengesahan Entry"
+showEntry = input.bool(true, "Tunjuk lokasi entry", group = g5)
+cfWin     = input.int(10, "Tempoh tunggu pengesahan (bar)", minval = 1, group = g5)
+useMS     = input.bool(false, "Wajib struktur searah (CHoCH/BOS dulu)", group = g5)
+lineLen   = input.int(20, "Panjang garisan Entry/SL/TP (bar)", minval = 5, group = g5)
+
+fmt(float x) => str.tostring(x, format.mintick)
+
 // ═════════ HIGHWAY ═════════
 gauss(float x, float h) => math.exp(-(x * x) / (2.0 * h * h))
 
@@ -136,8 +144,58 @@ if not slBroken and not na(lastSL) and close < lastSL
         label.new(math.round((lastSLBar + bar_index) / 2), lastSL, chochDn ? "CHoCH" : "BOS",
                   style = label.style_label_up, color = noBg, textcolor = color.maroon, size = size.small)
 
-// ═════════ KETEPATAN (BACKTEST) ═════════
-// Jual pada H Extreme: TP = garisan tengah, SL = extreme + buffer. Beli pada L Extreme: sebaliknya.
+// ═════════ PENGESAHAN ENTRY ═════════
+// Langkah 1: H/L Extreme = setup.  Langkah 2: tunggu lilin pengesahan dalam tempoh cfWin bar.
+// BELI  : lilin hijau tutup atas high lilin sebelum, masih di bawah garisan tengah.
+// JUAL  : lilin merah tutup bawah low lilin sebelum, masih di atas garisan tengah.
+// SL di luar extreme (+buffer ATR), TP1 = garisan tengah, TP2 = band dalam bertentangan.
+var bool  buySetup = false
+var int   buySetupBar = na
+var float buyExt = na
+var bool  sellSetup = false
+var int   sellSetupBar = na
+var float sellExt = na
+
+if lExt
+    buySetup := true
+    buySetupBar := bar_index
+    buyExt := pl
+if hExt
+    sellSetup := true
+    sellSetupBar := bar_index
+    sellExt := ph
+
+// setup batal jika tamat tempoh atau extreme dipecahkan
+if buySetup and (bar_index - buySetupBar > cfWin or low < buyExt - dev * slBuf)
+    buySetup := false
+if sellSetup and (bar_index - sellSetupBar > cfWin or high > sellExt + dev * slBuf)
+    sellSetup := false
+
+buyOK  = buySetup and close > open and close > high[1] and close < mid and (not useMS or trend == 1)
+sellOK = sellSetup and close < open and close < low[1] and close > mid and (not useMS or trend == -1)
+
+var string lastSig = "-"
+
+drawEntry(bool isBuy, float entry, float slP, float tp1, float tp2) =>
+    float risk = math.abs(entry - slP)
+    string rr1 = risk > 0 ? str.tostring(math.abs(tp1 - entry) / risk, "#.0") : "-"
+    string rr2 = risk > 0 ? str.tostring(math.abs(tp2 - entry) / risk, "#.0") : "-"
+    string txt = (isBuy ? "BUY" : "SELL") + "\nEntry " + fmt(entry) + "\nSL " + fmt(slP) +
+                 "\nTP1 " + fmt(tp1) + " (1:" + rr1 + ")" + "\nTP2 " + fmt(tp2) + " (1:" + rr2 + ")"
+    label.new(bar_index, isBuy ? low - dev * 0.3 : high + dev * 0.3, txt,
+              style = isBuy ? label.style_label_up : label.style_label_down,
+              color = isBuy ? color.new(#089981, 0) : color.new(#f23645, 0),
+              textcolor = color.white, size = size.small, textalign = text.align_left)
+    int x2 = bar_index + lineLen
+    lE = line.new(bar_index, entry, x2, entry, color = color.white, width = 2)
+    lS = line.new(bar_index, slP, x2, slP, color = #f23645, width = 2)
+    lT = line.new(bar_index, tp1, x2, tp1, color = #089981, width = 2)
+    line.new(bar_index, tp2, x2, tp2, color = #089981, width = 1, style = line.style_dashed)
+    linefill.new(lE, lS, color.new(#f23645, 85))
+    linefill.new(lE, lT, color.new(#089981, 85))
+
+// ═════════ KETEPATAN (BACKTEST ENTRY YANG DISAHKAN) ═════════
+// Menang = TP1 kena dahulu. Kalah = SL kena dahulu (TP & SL pada lilin sama dikira kalah).
 var bool  sOpen = false
 var float sEntry = na
 var float sTP = na
@@ -154,7 +212,6 @@ var int   bBar = na
 var int   bWin = 0
 var int   bLoss = 0
 
-// tutup trade dahulu (jika TP & SL kena pada bar sama, dikira kalah - konservatif)
 if sOpen and bar_index > sBar
     if high >= sSL
         sLoss += 1
@@ -183,19 +240,31 @@ if bOpen and bar_index > bBar
             bLoss += 1
         bOpen := false
 
-if hExt and not sOpen and close > mid
-    sOpen := true
-    sEntry := close
-    sTP := mid
-    sSL := ph + dev * slBuf
-    sBar := bar_index
+if buyOK
+    buySetup := false
+    float slP = buyExt - dev * slBuf
+    if showEntry
+        drawEntry(true, close, slP, mid, upInner)
+    lastSig := "BUY @ " + fmt(close)
+    if not bOpen
+        bOpen := true
+        bEntry := close
+        bTP := mid
+        bSL := slP
+        bBar := bar_index
 
-if lExt and not bOpen and close < mid
-    bOpen := true
-    bEntry := close
-    bTP := mid
-    bSL := pl - dev * slBuf
-    bBar := bar_index
+if sellOK
+    sellSetup := false
+    float slP = sellExt + dev * slBuf
+    if showEntry
+        drawEntry(false, close, slP, mid, loInner)
+    lastSig := "SELL @ " + fmt(close)
+    if not sOpen
+        sOpen := true
+        sEntry := close
+        sTP := mid
+        sSL := slP
+        sBar := bar_index
 
 // ═════════ ANGGARAN KE HADAPAN ═════════
 slope = (mid - mid[slopeLen]) / slopeLen
@@ -249,9 +318,7 @@ biasTxt() =>
         r := "Bearish - tunggu naik ke zon atas"
     r
 
-fmt(float x) => str.tostring(x, format.mintick)
-
-var table tb = table.new(position.top_right, 2, 9, bgcolor = color.new(#131722, 10),
+var table tb = table.new(position.top_right, 2, 11, bgcolor = color.new(#131722, 10),
                          border_color = color.new(color.gray, 70), border_width = 1)
 if barstate.islast and showTbl
     table.cell(tb, 0, 0, "HIGHWAY " + syminfo.ticker, text_color = color.white, text_size = size.small)
@@ -269,13 +336,20 @@ if barstate.islast and showTbl
     table.cell(tb, 1, 5, fmt(loInner), text_color = #00bcd4, text_size = size.small)
     table.cell(tb, 0, 6, "Anggaran tengah +" + str.tostring(projBars) + " bar", text_color = color.silver, text_size = size.small)
     table.cell(tb, 1, 6, showProj ? fmt(projEnd) : "-", text_color = color.white, text_size = size.small)
-    table.cell(tb, 0, 7, "Ketepatan JUAL (H Ext)", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 0, 7, "Ketepatan SELL (entry)", text_color = color.silver, text_size = size.small)
     table.cell(tb, 1, 7, pct(sWin, sLoss), text_color = color.white, text_size = size.small)
-    table.cell(tb, 0, 8, "Ketepatan BELI (L Ext)", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 0, 8, "Ketepatan BUY (entry)", text_color = color.silver, text_size = size.small)
     table.cell(tb, 1, 8, pct(bWin, bLoss), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 9, "Entry terakhir", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 9, lastSig, text_color = color.yellow, text_size = size.small)
+    table.cell(tb, 0, 10, "Status setup", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 10, buySetup ? "Tunggu pengesahan BUY" : sellSetup ? "Tunggu pengesahan SELL" : "Tiada setup",
+               text_color = buySetup ? color.lime : sellSetup ? color.red : color.silver, text_size = size.small)
 
 // ═════════ ALERT ═════════
 alertcondition(hExt, "H Extreme", "Highway: H Extreme disahkan (zon jual)")
 alertcondition(lExt, "L Extreme", "Highway: L Extreme disahkan (zon beli)")
+alertcondition(buyOK, "ENTRY BUY disahkan", "Highway: ENTRY BUY disahkan")
+alertcondition(sellOK, "ENTRY SELL disahkan", "Highway: ENTRY SELL disahkan")
 alertcondition(bosUp or chochUp, "Struktur pecah ke atas", "Highway: BOS/CHoCH ke atas")
 alertcondition(bosDn or chochDn, "Struktur pecah ke bawah", "Highway: BOS/CHoCH ke bawah")
