@@ -249,10 +249,11 @@ biasTxt() =>
         r := "Bearish - tunggu naik ke zon atas"
     r
 
+fmt(float x) => str.tostring(x, format.mintick)
+
 var table tb = table.new(position.top_right, 2, 9, bgcolor = color.new(#131722, 10),
                          border_color = color.new(color.gray, 70), border_width = 1)
 if barstate.islast and showTbl
-    fmt(float x) => str.tostring(x, format.mintick)
     table.cell(tb, 0, 0, "HIGHWAY " + syminfo.ticker, text_color = color.white, text_size = size.small)
     table.cell(tb, 1, 0, timeframe.period, text_color = color.white, text_size = size.small)
     table.cell(tb, 0, 1, "Struktur", text_color = color.silver, text_size = size.small)
