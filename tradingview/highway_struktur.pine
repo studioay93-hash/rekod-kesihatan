@@ -1,0 +1,280 @@
+//@version=6
+indicator("Highway Bands + Struktur", shorttitle = "Highway+", overlay = true,
+          max_labels_count = 500, max_lines_count = 500, max_polylines_count = 10, max_bars_back = 500)
+
+// ═════════ INPUT ═════════
+g1 = "Highway"
+src      = input.source(close, "Source", group = g1)
+bw       = input.float(8.0, "Kelancaran (bandwidth)", minval = 1.0, step = 0.5, group = g1)
+lookback = input.int(60, "Lookback kernel", minval = 10, maxval = 499, group = g1)
+devLen   = input.int(100, "Panjang ATR (lebar band)", minval = 10, group = g1)
+mInner   = input.float(1.5, "Pengganda band dalam", step = 0.1, group = g1)
+mOuter   = input.float(3.0, "Pengganda band luar", step = 0.1, group = g1)
+pivR     = input.int(3, "Bar pengesahan Extreme", minval = 1, group = g1)
+showLbl  = input.bool(true, "Tunjuk label H/L Extreme", group = g1)
+colUp    = input.color(color.new(#f23645, 70), "Zon atas (jual)", group = g1)
+colDn    = input.color(color.new(#00bcd4, 60), "Zon bawah (beli)", group = g1)
+colLine  = input.color(#1b2a3a, "Warna garisan", group = g1)
+colEdge  = input.color(#1e8c3a, "Warna garisan luar", group = g1)
+
+g2 = "Struktur Pasaran"
+showMS   = input.bool(true, "Tunjuk HH/HL/LH/LL, BOS, CHoCH", group = g2)
+msLen    = input.int(5, "Panjang swing", minval = 2, group = g2)
+
+g3 = "Ketepatan (backtest isyarat Extreme)"
+showTbl  = input.bool(true, "Tunjuk jadual", group = g3)
+slBuf    = input.float(0.5, "Buffer SL di luar extreme (x ATR)", minval = 0.0, step = 0.1, group = g3)
+maxHold  = input.int(100, "Had masa trade (bar)", minval = 5, group = g3)
+
+g4 = "Anggaran ke hadapan"
+showProj = input.bool(true, "Tunjuk unjuran band", group = g4)
+projBars = input.int(30, "Bilangan bar ke hadapan", minval = 5, maxval = 300, group = g4)
+slopeLen = input.int(5, "Panjang slope", minval = 2, maxval = 50, group = g4)
+damp     = input.float(0.95, "Redaman slope", minval = 0.5, maxval = 1.0, step = 0.01, group = g4)
+
+// ═════════ HIGHWAY ═════════
+gauss(float x, float h) => math.exp(-(x * x) / (2.0 * h * h))
+
+float sumW = 0.0
+float sumX = 0.0
+for i = 0 to lookback - 1
+    w = gauss(i, bw)
+    sumW += w
+    sumX += src[i] * w
+mid = sumX / sumW
+dev = ta.rma(ta.tr(true), devLen)
+
+upInner = mid + dev * mInner
+upOuter = mid + dev * mOuter
+loInner = mid - dev * mInner
+loOuter = mid - dev * mOuter
+
+pUpO = plot(upOuter, "Atas Luar",  colEdge, 2)
+pUpI = plot(upInner, "Atas Dalam", colLine, 2)
+pLoI = plot(loInner, "Bawah Dalam", colLine, 2)
+pLoO = plot(loOuter, "Bawah Luar", colEdge, 2)
+plot(mid, "Tengah", color.new(color.gray, 60), 1, plot.style_circles)
+fill(pUpO, pUpI, colUp, "Isi Zon Atas")
+fill(pLoI, pLoO, colDn, "Isi Zon Bawah")
+
+// ═════════ H / L EXTREME ═════════
+ph = ta.pivothigh(high, pivR, pivR)
+pl = ta.pivotlow(low, pivR, pivR)
+
+var bool armH = true
+var bool armL = true
+if close < mid
+    armH := true
+if close > mid
+    armL := true
+
+hExt = not na(ph) and armH and ph >= upInner[pivR]
+lExt = not na(pl) and armL and pl <= loInner[pivR]
+
+if hExt
+    armH := false
+    if showLbl
+        label.new(bar_index - pivR, ph, "H Extreme", style = label.style_label_down,
+                  color = #e8442e, textcolor = color.white, size = size.small)
+if lExt
+    armL := false
+    if showLbl
+        label.new(bar_index - pivR, pl, "L Extreme", style = label.style_label_up,
+                  color = #22b14c, textcolor = color.white, size = size.small)
+
+// ═════════ STRUKTUR PASARAN ═════════
+sh = ta.pivothigh(high, msLen, msLen)
+sl = ta.pivotlow(low, msLen, msLen)
+
+var float lastSH = na
+var int   lastSHBar = na
+var float lastSL = na
+var int   lastSLBar = na
+var bool  shBroken = true
+var bool  slBroken = true
+var int   trend = 0     // 1 = bullish, -1 = bearish
+
+bool bosUp = false
+bool bosDn = false
+bool chochUp = false
+bool chochDn = false
+color noBg = color.new(color.white, 100)
+
+if not na(sh)
+    if showMS and not na(lastSH)
+        label.new(bar_index - msLen, sh, sh > lastSH ? "HH" : "LH", style = label.style_label_down,
+                  color = noBg, textcolor = sh > lastSH ? color.teal : color.maroon, size = size.tiny)
+    lastSH := sh
+    lastSHBar := bar_index - msLen
+    shBroken := false
+
+if not na(sl)
+    if showMS and not na(lastSL)
+        label.new(bar_index - msLen, sl, sl > lastSL ? "HL" : "LL", style = label.style_label_up,
+                  color = noBg, textcolor = sl > lastSL ? color.teal : color.maroon, size = size.tiny)
+    lastSL := sl
+    lastSLBar := bar_index - msLen
+    slBroken := false
+
+if not shBroken and not na(lastSH) and close > lastSH
+    shBroken := true
+    chochUp := trend == -1
+    bosUp := not chochUp
+    trend := 1
+    if showMS
+        line.new(lastSHBar, lastSH, bar_index, lastSH, color = color.teal, style = line.style_dashed)
+        label.new(math.round((lastSHBar + bar_index) / 2), lastSH, chochUp ? "CHoCH" : "BOS",
+                  style = label.style_label_down, color = noBg, textcolor = color.teal, size = size.small)
+
+if not slBroken and not na(lastSL) and close < lastSL
+    slBroken := true
+    chochDn := trend == 1
+    bosDn := not chochDn
+    trend := -1
+    if showMS
+        line.new(lastSLBar, lastSL, bar_index, lastSL, color = color.maroon, style = line.style_dashed)
+        label.new(math.round((lastSLBar + bar_index) / 2), lastSL, chochDn ? "CHoCH" : "BOS",
+                  style = label.style_label_up, color = noBg, textcolor = color.maroon, size = size.small)
+
+// ═════════ KETEPATAN (BACKTEST) ═════════
+// Jual pada H Extreme: TP = garisan tengah, SL = extreme + buffer. Beli pada L Extreme: sebaliknya.
+var bool  sOpen = false
+var float sEntry = na
+var float sTP = na
+var float sSL = na
+var int   sBar = na
+var int   sWin = 0
+var int   sLoss = 0
+
+var bool  bOpen = false
+var float bEntry = na
+var float bTP = na
+var float bSL = na
+var int   bBar = na
+var int   bWin = 0
+var int   bLoss = 0
+
+// tutup trade dahulu (jika TP & SL kena pada bar sama, dikira kalah - konservatif)
+if sOpen and bar_index > sBar
+    if high >= sSL
+        sLoss += 1
+        sOpen := false
+    else if low <= sTP
+        sWin += 1
+        sOpen := false
+    else if bar_index - sBar >= maxHold
+        if close < sEntry
+            sWin += 1
+        else
+            sLoss += 1
+        sOpen := false
+
+if bOpen and bar_index > bBar
+    if low <= bSL
+        bLoss += 1
+        bOpen := false
+    else if high >= bTP
+        bWin += 1
+        bOpen := false
+    else if bar_index - bBar >= maxHold
+        if close > bEntry
+            bWin += 1
+        else
+            bLoss += 1
+        bOpen := false
+
+if hExt and not sOpen and close > mid
+    sOpen := true
+    sEntry := close
+    sTP := mid
+    sSL := ph + dev * slBuf
+    sBar := bar_index
+
+if lExt and not bOpen and close < mid
+    bOpen := true
+    bEntry := close
+    bTP := mid
+    bSL := pl - dev * slBuf
+    bBar := bar_index
+
+// ═════════ ANGGARAN KE HADAPAN ═════════
+slope = (mid - mid[slopeLen]) / slopeLen
+var polyline pM = na
+var polyline pU = na
+var polyline pL = na
+var float projEnd = na
+
+if barstate.islast and showProj
+    polyline.delete(pM)
+    polyline.delete(pU)
+    polyline.delete(pL)
+    array<chart.point> ptsM = array.new<chart.point>()
+    array<chart.point> ptsU = array.new<chart.point>()
+    array<chart.point> ptsL = array.new<chart.point>()
+    float m = mid
+    float s = slope
+    for k = 0 to projBars
+        if k > 0
+            s *= damp
+            m += s
+        ptsM.push(chart.point.from_index(bar_index + k, m))
+        ptsU.push(chart.point.from_index(bar_index + k, m + dev * mInner))
+        ptsL.push(chart.point.from_index(bar_index + k, m - dev * mInner))
+    projEnd := m
+    pM := polyline.new(ptsM, line_color = color.gray, line_style = line.style_dotted, line_width = 2)
+    pU := polyline.new(ptsU, line_color = color.new(#f23645, 20), line_style = line.style_dotted, line_width = 2)
+    pL := polyline.new(ptsL, line_color = color.new(#00bcd4, 20), line_style = line.style_dotted, line_width = 2)
+
+// ═════════ JADUAL ═════════
+pct(int w, int l) =>
+    int t = w + l
+    t > 0 ? str.tostring(w / t * 100, "#.0") + "% (" + str.tostring(w) + "/" + str.tostring(t) + ")" : "tiada data"
+
+zoneTxt = close > upInner ? "Zon ATAS (jual)" : close < loInner ? "Zon BAWAH (beli)" : "Tengah"
+trendTxt = trend == 1 ? "Bullish" : trend == -1 ? "Bearish" : "Belum jelas"
+
+biasTxt() =>
+    string r = "Neutral - tunggu harga ke zon"
+    if trend == 1 and close < loInner
+        r := "BELI - pullback searah trend"
+    else if trend == -1 and close > upInner
+        r := "JUAL - pullback searah trend"
+    else if trend == 1 and close > upInner
+        r := "Bullish tapi terlebih beli - jangan kejar"
+    else if trend == -1 and close < loInner
+        r := "Bearish tapi terlebih jual - jangan kejar"
+    else if trend == 1
+        r := "Bullish - tunggu turun ke zon bawah"
+    else if trend == -1
+        r := "Bearish - tunggu naik ke zon atas"
+    r
+
+var table tb = table.new(position.top_right, 2, 9, bgcolor = color.new(#131722, 10),
+                         border_color = color.new(color.gray, 70), border_width = 1)
+if barstate.islast and showTbl
+    fmt(float x) => str.tostring(x, format.mintick)
+    table.cell(tb, 0, 0, "HIGHWAY " + syminfo.ticker, text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 0, timeframe.period, text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 1, "Struktur", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 1, trendTxt, text_size = size.small,
+               text_color = trend == 1 ? color.lime : trend == -1 ? color.red : color.silver)
+    table.cell(tb, 0, 2, "Kedudukan", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 2, zoneTxt, text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 3, "Bias", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 3, biasTxt(), text_color = color.yellow, text_size = size.small)
+    table.cell(tb, 0, 4, "Zon jual bermula", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 4, fmt(upInner), text_color = #f23645, text_size = size.small)
+    table.cell(tb, 0, 5, "Zon beli bermula", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 5, fmt(loInner), text_color = #00bcd4, text_size = size.small)
+    table.cell(tb, 0, 6, "Anggaran tengah +" + str.tostring(projBars) + " bar", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 6, showProj ? fmt(projEnd) : "-", text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 7, "Ketepatan JUAL (H Ext)", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 7, pct(sWin, sLoss), text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 8, "Ketepatan BELI (L Ext)", text_color = color.silver, text_size = size.small)
+    table.cell(tb, 1, 8, pct(bWin, bLoss), text_color = color.white, text_size = size.small)
+
+// ═════════ ALERT ═════════
+alertcondition(hExt, "H Extreme", "Highway: H Extreme disahkan (zon jual)")
+alertcondition(lExt, "L Extreme", "Highway: L Extreme disahkan (zon beli)")
+alertcondition(bosUp or chochUp, "Struktur pecah ke atas", "Highway: BOS/CHoCH ke atas")
+alertcondition(bosDn or chochDn, "Struktur pecah ke bawah", "Highway: BOS/CHoCH ke bawah")
