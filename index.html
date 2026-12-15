@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rekod Kesihatan</title>
+<meta name="description" content="Rekod kesihatan pesakit limfoma / Lymphoma patient health record">
+<meta name="theme-color" content="#eaf1fb" id="themeColor">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rekod Kesihatan" id="appleTitle">
+<script>
+/* Tetapkan tema sebelum lukisan pertama supaya tiada kelipan */
+(function(){try{var s=JSON.parse(localStorage.getItem('rekodLimfoma.settings')||'{}');if(s.theme==='light'||s.theme==='dark')document.documentElement.dataset.theme=s.theme;if(s.lang)document.documentElement.lang=s.lang}catch(e){}})();
+</script>
+<style>
+/* ===================== Token tema ===================== */
+:root{
+  color-scheme:light;
+  --ink:#141821;--ink2:#5d6573;--line:rgba(20,24,33,.09);
+  --glass:rgba(255,255,255,.52);--glass-strong:rgba(255,255,255,.72);--glass-soft:rgba(255,255,255,.34);
+  --glass-border:rgba(255,255,255,.75);--hl:rgba(255,255,255,.95);
+  --shadow:0 10px 30px -8px rgba(30,60,120,.18),0 2px 6px rgba(30,60,120,.06);
+  --solid:#ffffff;--band:rgba(20,24,33,.06);--grid:rgba(20,24,33,.08);
+  --pri:#1b64be;--pri2:#2f86ea;--s1:#257de0;--s2:#f47230;--s3:#00b894;
+  --good:#0aac23;--warn:#fbb315;--serious:#f18a59;--crit:#dc3c3d;
+  --blob1:#7fb3ff;--blob2:#8fe6cf;--blob3:#cdb0ff;--blob4:#ffc39e;--bg:#eef3fa;
+  --tip-bg:rgba(20,24,33,.88);--tip-ink:#fff;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ink:#eef1f6;--ink2:#9aa3b2;--line:rgba(255,255,255,.08);
+  --glass:rgba(28,32,42,.48);--glass-strong:rgba(36,41,54,.72);--glass-soft:rgba(255,255,255,.05);
+  --glass-border:rgba(255,255,255,.12);--hl:rgba(255,255,255,.16);
+  --shadow:0 12px 34px -10px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.3);
+  --solid:#1b1f29;--band:rgba(255,255,255,.07);--grid:rgba(255,255,255,.08);
+  --pri:#338ced;--pri2:#5aa6f5;--s1:#338ced;--s2:#e76624;--s3:#00a888;
+  --blob1:#123b78;--blob2:#0b4a44;--blob3:#3a1f6b;--blob4:#4a2416;--bg:#07090f;
+  --tip-bg:rgba(240,243,248,.92);--tip-ink:#141821;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --ink:#eef1f6;--ink2:#9aa3b2;--line:rgba(255,255,255,.08);
+  --glass:rgba(28,32,42,.48);--glass-strong:rgba(36,41,54,.72);--glass-soft:rgba(255,255,255,.05);
+  --glass-border:rgba(255,255,255,.12);--hl:rgba(255,255,255,.16);
+  --shadow:0 12px 34px -10px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.3);
+  --solid:#1b1f29;--band:rgba(255,255,255,.07);--grid:rgba(255,255,255,.08);
+  --pri:#338ced;--pri2:#5aa6f5;--s1:#338ced;--s2:#e76624;--s3:#00a888;
+  --blob1:#123b78;--blob2:#0b4a44;--blob3:#3a1f6b;--blob4:#4a2416;--bg:#07090f;
+  --tip-bg:rgba(240,243,248,.92);--tip-ink:#141821;
+}}
+
+/* ===================== Asas ===================== */
+*{box-sizing:border-box}
+html,body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;transition:background .4s}
+/* Latar "liquid": gumpalan warna kabur yang bergerak perlahan */
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg)}
+.bg i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.85;animation:float 26s ease-in-out infinite alternate}
+.bg i:nth-child(1){width:60vmax;height:60vmax;left:-18vmax;top:-20vmax;background:var(--blob1)}
+.bg i:nth-child(2){width:48vmax;height:48vmax;right:-16vmax;top:10vh;background:var(--blob2);animation-duration:32s}
+.bg i:nth-child(3){width:52vmax;height:52vmax;left:10vw;bottom:-26vmax;background:var(--blob3);animation-duration:38s}
+.bg i:nth-child(4){width:30vmax;height:30vmax;right:6vw;bottom:8vh;background:var(--blob4);animation-duration:29s;opacity:.6}
+@keyframes float{0%{transform:translate(0,0) scale(1)}50%{transform:translate(4vmax,3vmax) scale(1.08)}100%{transform:translate(-3vmax,5vmax) scale(.95)}}
+@media (prefers-reduced-motion:reduce){.bg i{animation:none}}
+
+/* Kaca: komponen asas */
+.glass,.card,.top,nav.tabs,.seg,.tile,.quick button,.btn,.chip span,input,select,textarea,dialog,.navd button,.hero{
+  -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+}
+.card{position:relative;background:var(--glass);border:1px solid var(--glass-border);border-radius:24px;padding:16px;margin-bottom:14px;
+  box-shadow:inset 0 1px 0 var(--hl),inset 0 -1px 0 rgba(255,255,255,.04),var(--shadow)}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(160deg,rgba(255,255,255,.35),rgba(255,255,255,0) 38%);opacity:.6}
+:root[data-theme="dark"] .card::before{opacity:.12}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .card::before{opacity:.12}}
+.card>*{position:relative}
+
+/* Bar atas */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--glass);border-bottom:1px solid var(--glass-border);box-shadow:inset 0 -1px 0 var(--hl)}
+.top .ttl{min-width:0}
+.top h1{font-size:18px;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .sub{font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .acts{display:flex;gap:6px;flex:0 0 auto}
+.pill{height:36px;min-width:36px;padding:0 11px;border-radius:999px;border:1px solid var(--glass-border);background:var(--glass-strong);color:var(--ink);font:inherit;font-size:13px;font-weight:650;cursor:pointer;box-shadow:inset 0 1px 0 var(--hl);display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.pill:active{transform:scale(.95)}
+[hidden]{display:none!important}
+
+main{max-width:760px;margin:0 auto;padding:16px 14px calc(110px + env(safe-area-inset-bottom))}
+
+/* Bar tab terapung */
+nav.tabs{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(560px,calc(100% - 24px));
+  display:flex;gap:2px;padding:6px;border-radius:30px;background:var(--glass);border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--hl),0 16px 40px -10px rgba(0,0,0,.28)}
+nav.tabs button{flex:1;border:0;background:none;color:var(--ink2);font:inherit;font-size:11px;font-weight:600;padding:7px 2px;border-radius:24px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;transition:background .25s,color .25s,transform .15s}
+nav.tabs button .i{font-size:20px;line-height:1.1}
+nav.tabs button.on{color:var(--pri);background:var(--glass-strong);box-shadow:inset 0 1px 0 var(--hl),0 2px 10px rgba(0,0,0,.08)}
+nav.tabs button:active{transform:scale(.94)}
+
+h2{font-size:24px;margin:4px 4px 12px;font-weight:750;letter-spacing:-.02em}
+h3{font-size:16px;margin:0 0 10px;font-weight:700}
+h4{font-size:14px;margin:0 0 6px;font-weight:650}
+.muted{color:var(--ink2)}.small{font-size:12.5px}
+
+/* Borang */
+label{display:block;font-size:13px;color:var(--ink2);margin-bottom:10px;font-weight:500}
+input,select,textarea{display:block;width:100%;margin-top:5px;padding:11px 12px;border:1px solid var(--glass-border);border-radius:14px;background:var(--glass-soft);color:var(--ink);font:inherit;font-size:16px;box-shadow:inset 0 1px 2px rgba(0,0,0,.05)}
+select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
+select option{background:var(--solid);color:var(--ink)}
+textarea{min-height:64px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--s1);outline-offset:1px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+fieldset{border:0;padding:0;margin:0 0 12px}legend{font-size:13px;color:var(--ink2);margin-bottom:7px;padding:0;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{margin:0;cursor:pointer}.chip input{position:absolute;opacity:0;width:0;height:0}
+.chip span{display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border:1px solid var(--glass-border);border-radius:999px;font-size:13.5px;color:var(--ink);background:var(--glass-soft);box-shadow:inset 0 1px 0 var(--hl);transition:all .18s}
+.chip input:checked+span{background:linear-gradient(180deg,var(--pri2),var(--pri));border-color:transparent;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 12px -2px rgba(27,100,190,.45)}
+.chip input:focus-visible+span{outline:2px solid var(--s1)}
+.sw{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.2);display:inline-block}
+.list-radio .chip{display:block}.list-radio .chip span{display:flex;border-radius:14px;width:100%}
+
+/* Butang */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--glass-border);background:var(--glass-strong);color:var(--ink);border-radius:14px;padding:10px 14px;font:inherit;font-weight:650;cursor:pointer;box-shadow:inset 0 1px 0 var(--hl);text-decoration:none;transition:transform .12s}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:linear-gradient(180deg,var(--pri2),var(--pri));border-color:transparent;color:#fff;width:100%;padding:14px;border-radius:16px;font-size:15.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 24px -8px rgba(27,100,190,.6)}
+.btn.sm{padding:7px 12px;font-size:13px;font-weight:550;border-radius:12px}
+.btn.danger{color:var(--crit)}
+.btn.call{background:linear-gradient(180deg,#ef5a5b,var(--crit));color:#fff;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 20px -6px rgba(220,60,61,.6)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* Kawalan segmen */
+.seg{display:flex;background:var(--glass-soft);border:1px solid var(--glass-border);border-radius:16px;padding:4px;margin-bottom:14px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.seg button{flex:1;border:0;background:none;padding:9px 4px;border-radius:12px;font:inherit;font-size:14px;color:var(--ink2);cursor:pointer;font-weight:550;transition:all .2s}
+.seg button.on{background:var(--glass-strong);color:var(--ink);font-weight:700;box-shadow:inset 0 1px 0 var(--hl),0 3px 10px rgba(0,0,0,.1)}
+.card .seg{margin-bottom:10px}
+.navd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.navd b{font-size:15px;text-align:center}
+.navd button{width:42px;height:42px;border-radius:50%;border:1px solid var(--glass-border);background:var(--glass-strong);color:var(--ink);font-size:20px;cursor:pointer;box-shadow:inset 0 1px 0 var(--hl),var(--shadow)}
+
+/* Jubin */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px}
+.tile{background:var(--glass-soft);border:1px solid var(--glass-border);border-radius:18px;padding:11px 13px;box-shadow:inset 0 1px 0 var(--hl)}
+.tile .k{font-size:12px;color:var(--ink2);font-weight:500}.tile .v{font-size:21px;font-weight:750;margin-top:2px;letter-spacing:-.01em}.tile .v small{font-size:12px;font-weight:500;color:var(--ink2)}
+.tile .d{font-size:11.5px;color:var(--ink2)}
+.bar{height:8px;border-radius:99px;background:var(--band);overflow:hidden;margin-top:7px}.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--s1),var(--s3));border-radius:99px}
+
+/* Amaran */
+.alert{display:flex;gap:11px;padding:12px 13px;border-radius:18px;margin-bottom:9px;background:var(--glass-soft);border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--hl)}
+.alert .ic{flex:0 0 24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff;box-shadow:0 3px 8px -2px rgba(0,0,0,.3)}
+.alert b{display:block;font-size:14px}.alert p{margin:2px 0 0;font-size:13.5px;color:var(--ink)}
+.lv-kritikal{background:linear-gradient(135deg,rgba(220,60,61,.16),var(--glass-soft) 60%)}.lv-kritikal .ic{background:var(--crit)}
+.lv-amaran{background:linear-gradient(135deg,rgba(241,138,89,.16),var(--glass-soft) 60%)}.lv-amaran .ic{background:var(--serious)}
+.lv-perhatian{background:linear-gradient(135deg,rgba(251,179,21,.16),var(--glass-soft) 60%)}.lv-perhatian .ic{background:var(--warn);color:#0b0b0b}
+.lv-info{background:linear-gradient(135deg,rgba(37,125,224,.14),var(--glass-soft) 60%)}.lv-info .ic{background:var(--s1)}
+.lv-baik{background:linear-gradient(135deg,rgba(10,172,35,.14),var(--glass-soft) 60%)}.lv-baik .ic{background:var(--good)}
+.tag{display:inline-block;font-size:11px;font-weight:750;padding:3px 9px;border-radius:99px;color:#fff;vertical-align:middle;letter-spacing:.03em}
+.tag.kritikal{background:var(--crit)}.tag.amaran{background:var(--serious)}.tag.perhatian{background:var(--warn);color:#0b0b0b}.tag.baik{background:var(--good)}.tag.info{background:var(--s1)}
+
+/* Rekod pantas */
+.quick{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.quick button{border:1px solid var(--glass-border);background:var(--glass-soft);border-radius:18px;padding:11px 2px;font:inherit;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:inset 0 1px 0 var(--hl);transition:transform .12s}
+.quick button:active{transform:scale(.94)}
+.quick button .i{font-size:24px}
+
+/* Senarai rekod */
+.rec{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.rec:last-child{border-bottom:0}.rec .i{font-size:18px;width:26px;text-align:center}.rec .t{flex:1;font-size:13.5px}.rec .t small{display:block;color:var(--ink2);font-size:12px}
+.rec button{border:0;background:none;color:var(--ink2);font-size:16px;cursor:pointer;padding:2px 6px;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line)}th{color:var(--ink2);font-weight:550;font-size:12.5px}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+
+/* Carta */
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 14px}
+.chart svg{width:100%;max-width:440px;margin:0 auto;height:auto;display:block;overflow:visible}
+.chart .grid{stroke:var(--grid);stroke-width:1}.chart .ax{fill:var(--ink2);font-size:10.5px}
+.chart .band{fill:var(--band)}.chart .bandl{fill:var(--ink2);font-size:9.5px}
+.chart .tgt{stroke:var(--ink2);stroke-width:1;stroke-dasharray:4 3}
+.chart .hit{fill:transparent;cursor:pointer}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--ink2);margin:2px 0 6px}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--tip-bg);color:var(--tip-ink);font-size:12.5px;font-weight:550;padding:7px 10px;border-radius:12px;white-space:nowrap;opacity:0;transition:opacity .12s;transform:translate(-50%,calc(-100% - 12px));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.tip.on{opacity:1}
+#toast{position:fixed;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:var(--tip-bg);color:var(--tip-ink);padding:11px 18px;border-radius:999px;font-size:14px;font-weight:550;opacity:0;transition:all .25s;z-index:60;pointer-events:none;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+dialog{border:1px solid var(--glass-border);border-radius:26px;padding:20px;max-width:420px;width:calc(100% - 32px);background:var(--glass-strong);color:var(--ink);box-shadow:inset 0 1px 0 var(--hl),0 30px 60px -12px rgba(0,0,0,.45)}
+dialog::backdrop{background:rgba(10,14,22,.35);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+
+/* Kad utama */
+.hero{color:#fff;border:1px solid rgba(255,255,255,.35);background:linear-gradient(135deg,rgba(47,134,234,.88),rgba(27,100,190,.82) 50%,rgba(106,76,226,.78))}
+.hero::before{opacity:.5!important}
+.hero h3{font-size:20px;letter-spacing:-.01em}
+.hero .muted{color:rgba(255,255,255,.88)}
+.hero .btn{background:rgba(255,255,255,.22);color:#fff;border-color:rgba(255,255,255,.4)}
+.badge{display:inline-block;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.3);border-radius:99px;padding:4px 11px;font-size:12.5px;font-weight:600;margin:8px 6px 0 0}
+.disc{font-size:12px;color:var(--ink2);text-align:center;margin:18px 10px}
+details summary{cursor:pointer;font-weight:650;padding:2px 0}
+.sec{font-size:12px;font-weight:750;color:var(--pri);margin:16px 0 9px;text-transform:uppercase;letter-spacing:.06em}
+.sec:first-child{margin-top:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13.5px}.kv dt{color:var(--ink2)}.kv dd{margin:0}
+.kv a{color:var(--pri)}
+.view{animation:fadein .28s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--glass:rgba(255,255,255,.92);--glass-soft:rgba(255,255,255,.7)}
+  :root[data-theme="dark"]{--glass:rgba(28,32,42,.95);--glass-soft:rgba(255,255,255,.06)}
+}
+@media print{.bg,nav.tabs,.top .acts,.noprint,#toast{display:none!important}body{background:#fff;color:#000}main{padding:0}.card{break-inside:avoid;box-shadow:none;background:#fff;border:1px solid #ddd;backdrop-filter:none}}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<header class="top">
+  <div class="ttl"><h1 id="hdrTitle">Rekod Kesihatan</h1><div id="hdrSub" class="sub"></div></div>
+  <div class="acts">
+    <button class="pill" id="installBtn" hidden>⬇︎</button>
+    <button class="pill" id="langBtn" aria-label="Bahasa / Language">EN</button>
+    <button class="pill" id="themeBtn" aria-label="Tema">🌓</button>
+  </div>
+</header>
+<main id="view"></main>
+<nav class="tabs" id="tabs"></nav>
+<div id="tip" class="tip" role="tooltip"></div>
+<div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+
+<script>
+'use strict';
+/* ================= Tetapan & bahasa ================= */
+const KEY='rekodLimfoma.v1',SKEY='rekodLimfoma.settings',DAY=864e5;
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+let SET={lang:'ms',theme:'auto'};try{Object.assign(SET,JSON.parse(lsGet(SKEY)||'{}'))}catch(e){}
+const saveSet=()=>lsSet(SKEY,JSON.stringify(SET));
+const L=(ms,en)=>SET.lang==='en'?en:ms;                // teks dwibahasa
+const lab=o=>o?(SET.lang==='en'?o[2]:o[1]):'';
+const labOf=(list,code)=>{const o=list.find(x=>String(x[0])===String(code));return o?lab(o):(code??'')};
+
+/* ================= Utiliti ================= */
+function load(){try{const d=JSON.parse(lsGet(KEY));if(d&&Array.isArray(d.records))return d}catch(e){}return{profile:{},records:[]}}
+let DB=load();DB.profile=DB.profile||{};
+const save=()=>{if(!lsSet(KEY,JSON.stringify(DB)))toast(L('⚠️ Data tidak dapat disimpan dalam peranti ini','⚠️ Data could not be saved on this device'))};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0');
+const dkey=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const localInput=(t=Date.now())=>{const d=new Date(t);return `${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const DAYS={ms:['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'],en:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']};
+const MON={ms:['Jan','Feb','Mac','Apr','Mei','Jun','Jul','Ogo','Sep','Okt','Nov','Dis'],en:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']};
+const MONF={ms:['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'],en:['January','February','March','April','May','June','July','August','September','October','November','December']};
+const HARI=()=>DAYS[SET.lang],BULAN=()=>MON[SET.lang],BULAN_P=()=>MONF[SET.lang];
+const fmtDate=t=>{const d=new Date(t);return `${d.getDate()} ${BULAN()[d.getMonth()]} ${d.getFullYear()}`};
+const fmtTime=t=>{const d=new Date(t);return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>(v===''||v==null||isNaN(+v))?null:+v;
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const avg=a=>a.length?sum(a)/a.length:null;
+const r1=v=>v==null?'–':String(Math.round(v*10)/10);
+const r0=v=>v==null?'–':String(Math.round(v));
+const sod=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+const addDays=(t,n)=>{const d=new Date(t);d.setDate(d.getDate()+n);return d.getTime()};
+const dateMs=s=>s?new Date(s+'T00:00').getTime():null;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)}
+
+/* ================= Data rujukan: [kod, BM, EN, ...] ================= */
+const SYM=[['demam','Demam / menggigil','Fever / chills'],['peluh','Peluh malam','Night sweats'],['letih','Keletihan','Fatigue'],['loya','Loya','Nausea'],['muntah','Muntah','Vomiting'],['selera','Hilang selera','Loss of appetite'],['ulser','Ulser mulut','Mouth ulcers'],['sakit','Sakit badan','Body aches'],['lebam','Lebam / berdarah','Bruising / bleeding'],['nodus','Bengkak nodus','Swollen lymph nodes'],['gatal','Gatal kulit','Itchy skin'],['sesak','Sesak nafas','Shortness of breath'],['batuk','Batuk','Cough'],['kebas','Kebas tangan/kaki','Numb hands/feet'],['pening','Pening','Dizziness']];
+const MEAL=[['sarapan','Sarapan','Breakfast'],['tghari','Makan tengah hari','Lunch'],['petang','Minum petang','Afternoon snack'],['malam','Makan malam','Dinner'],['snek','Snek','Snack']];
+const PORSI=[[100,'Habis semua','All of it'],[75,'¾ pinggan','¾ plate'],[50,'Separuh','Half'],[25,'¼ pinggan','¼ plate'],[0,'Tidak makan','Did not eat']];
+const SELERA=[['baik','Baik','Good'],['sederhana','Sederhana','Fair'],['kurang','Kurang','Poor'],['tiada','Tiada selera','None']];
+const DRINK=[['air','Air kosong','Plain water'],['ons','Susu / ONS (cth. Ensure)','Milk / ONS (e.g. Ensure)'],['jus','Jus buah','Fruit juice'],['sup','Sup','Soup'],['teh','Teh / Kopi','Tea / Coffee'],['ors','Air isotonik / ORS','Isotonic drink / ORS'],['lain','Lain-lain','Other']];
+const URINE=[['jernih','Jernih','Clear','#eef3f8'],['kuningmuda','Kuning muda','Light yellow','#f7e9a0'],['kuning','Kuning','Yellow','#f2cf4a'],['pekat','Kuning pekat / gelap','Dark yellow','#d29a1e'],['oren','Oren / merah jambu','Orange / pink','#e98a5a'],['merah','Merah / berdarah','Red / bloody','#c0392b'],['coklat','Coklat (seperti teh)','Brown (tea-coloured)','#7a4a1f']];
+const BRISTOL=[[1,'Ketul keras berasingan (sembelit teruk)','Separate hard lumps (severe constipation)'],[2,'Berketul seperti sosej (sembelit)','Lumpy sausage (constipation)'],[3,'Sosej dengan retak di permukaan','Sausage with cracks'],[4,'Lembut & licin (normal)','Smooth & soft (normal)'],[5,'Ketulan lembut, tepi jelas','Soft blobs, clear edges'],[6,'Lembik, tepi tidak rata','Mushy, ragged edges'],[7,'Cair sepenuhnya (cirit-birit)','Entirely liquid (diarrhoea)']];
+const STOOL=[['coklat','Coklat','Brown'],['pucat','Kuning / pucat','Yellow / pale'],['hijau','Hijau','Green'],['hitam','Hitam (seperti tar)','Black (tar-like)'],['darah','Ada darah merah','Red blood']];
+const TYPES={vital:['❤️','Vital','Vitals'],makan:['🍽️','Makan','Food'],minum:['💧','Minum','Drink'],kencing:['🚻','Kencing','Urine'],berak:['🧻','Berak','Stool']};
+const tName=k=>SET.lang==='en'?TYPES[k][2]:TYPES[k][1];
+
+const SEL=(...a)=>[['','— pilih —','— select —'],...a];
+const same=a=>a.map(x=>[x,x,x]);
+const OPT={
+  jantina:SEL(['M','Lelaki','Male'],['F','Perempuan','Female']),
+  darah:SEL(...same(['A+','A-','B+','B-','AB+','AB-','O+','O-']),['?','Tidak pasti','Unknown']),
+  jenis:SEL(['HL','Limfoma Hodgkin (HL)','Hodgkin lymphoma (HL)'],['DLBCL','Non-Hodgkin: DLBCL','Non-Hodgkin: DLBCL'],['FL','Non-Hodgkin: Folikular','Non-Hodgkin: Follicular'],['MCL','Non-Hodgkin: Mantle cell','Non-Hodgkin: Mantle cell'],['MZL','Non-Hodgkin: Marginal zone','Non-Hodgkin: Marginal zone'],['BL','Non-Hodgkin: Burkitt','Non-Hodgkin: Burkitt'],['TCL','Non-Hodgkin: Sel-T','Non-Hodgkin: T-cell'],['other','Lain-lain','Other']),
+  peringkat:SEL(...same(['I','II','III','IV'])),
+  simptomB:SEL(['A','A – tiada simptom B','A – no B symptoms'],['B','B – demam / peluh malam / turun berat','B – fever / night sweats / weight loss']),
+  rawatan:SEL(['chemo','Kemoterapi','Chemotherapy'],['chemoimmuno','Kemoterapi + imunoterapi','Chemo-immunotherapy'],['radio','Radioterapi','Radiotherapy'],['sct','Pemindahan sel stem','Stem cell transplant'],['cart','Terapi CAR-T','CAR-T therapy'],['watch','Pemantauan (watch & wait)','Watch & wait'],['done','Selesai rawatan / remisi','Treatment finished / remission']),
+  rejimen:SEL(...same(['R-CHOP','Pola-R-CHP','R-CVP','BR (Bendamustine-Rituximab)','R-DA-EPOCH','ABVD','A-AVD','BEACOPP']),['other','Lain-lain','Other']),
+};
+// [kunci, BM, EN, jenis, pilihan]
+const PF=[
+ ['sec','Maklumat Peribadi','Personal Details'],
+ ['nama','Nama penuh','Full name','text'],['ic','No. KP / MRN hospital','IC / hospital MRN','text'],
+ ['dob','Tarikh lahir','Date of birth','date'],['jantina','Jantina','Sex','select'],
+ ['tinggi','Tinggi (cm)','Height (cm)','number'],['beratAsas','Berat asas sebelum rawatan (kg)','Baseline weight before treatment (kg)','number'],
+ ['darah','Kumpulan darah','Blood group','select'],
+ ['sec','Diagnosis','Diagnosis'],
+ ['jenis','Jenis limfoma','Lymphoma type','select'],['subjenis','Subjenis / catatan patologi','Subtype / pathology notes','text'],
+ ['peringkat','Peringkat (Ann Arbor)','Stage (Ann Arbor)','select'],['simptomB','Simptom B semasa diagnosis','B symptoms at diagnosis','select'],
+ ['tarikhDiagnosis','Tarikh diagnosis','Date of diagnosis','date'],
+ ['sec','Rawatan','Treatment'],
+ ['rawatan','Rawatan semasa','Current treatment','select'],['rejimen','Rejimen','Regimen','select'],
+ ['kitaran','Kitaran semasa (ke-)','Current cycle (no.)','number'],['jumKitaran','Jumlah kitaran dirancang','Planned total cycles','number'],
+ ['kemoAkhir','Tarikh kemo terakhir','Last chemo date','date'],['kemoSeterusnya','Tarikh kemo seterusnya','Next chemo date','date'],
+ ['hadCecair','Had cecair oleh doktor (ml/hari) – kosongkan jika tiada','Fluid limit set by doctor (ml/day) – leave blank if none','number'],
+ ['sec','Pasukan Perubatan','Care Team'],
+ ['hospital','Hospital','Hospital','text'],['doktor','Pakar onkologi / hematologi','Oncologist / haematologist','text'],
+ ['hotline','Telefon wad / talian onkologi 24 jam','Ward / 24-hour oncology hotline','tel'],
+ ['sec','Maklumat Klinikal Lain','Other Clinical Info'],
+ ['alahan','Alahan (ubat / makanan)','Allergies (drugs / food)','textarea'],['ubat','Ubat semasa','Current medications','textarea'],['penyakitLain','Penyakit lain (cth. diabetes, darah tinggi)','Other conditions (e.g. diabetes, hypertension)','textarea'],
+ ['sec','Kenalan Kecemasan','Emergency Contact'],
+ ['kecNama','Nama','Name','text'],['kecHubungan','Hubungan','Relationship','text'],['kecTel','No. telefon','Phone number','tel'],
+];
+
+/* ================= Migrasi data versi lama (label BM → kod) ================= */
+function migrate(){
+  const toCode=(list,v)=>{if(v==null||v==='')return v;const o=list.find(x=>String(x[0])===String(v)||x[1]===v||x[2]===v);return o?o[0]:v};
+  DB.records.forEach(r=>{
+    if(r.sym)r.sym=r.sym.map(s=>toCode(SYM,s));
+    if(r.type==='makan'){r.waktu=toCode(MEAL,r.waktu);r.selera=toCode(SELERA,r.selera)}
+    if(r.type==='minum')r.jenis=toCode(DRINK,r.jenis);
+    if(r.type==='berak')r.warna=toCode(STOOL,r.warna);
+  });
+  const p=DB.profile;
+  if(p.jantina)p.jantina=toCode(OPT.jantina,p.jantina);
+  if(p.jenis)p.jenis=toCode(OPT.jenis,p.jenis);
+  if(p.rawatan)p.rawatan=toCode(OPT.rawatan,p.rawatan);
+  if(p.rejimen)p.rejimen=toCode(OPT.rejimen,p.rejimen);
+  if(p.darah)p.darah=toCode(OPT.darah,p.darah);
+  if(p.simptomB&&p.simptomB.length>1)p.simptomB=p.simptomB[0];
+}
+migrate();
+
+/* ================= Logik klinikal ================= */
+const P=()=>DB.profile;
+const pName=()=>(P().nama||'').trim();
+const firstName=()=>{const w=pName().split(/\s+/),i=w.findIndex(x=>/^(bin|binti|bt|bte|a\/l|a\/p|@)$/i.test(x));return w.slice(0,i>0?Math.min(i,2):2).join(' ')};
+const appTitle=()=>pName()?`${L('Rekod Kesihatan','Health Record')} ${firstName()}`:L('Rekod Kesihatan Limfoma','Lymphoma Health Record');
+const hasDoxo=()=>/CH|ABVD|AVD|BEACOPP|EPOCH/.test(P().rejimen||'');
+const hasVinca=()=>/CHOP|CVP|ABVD|AVD|BEACOPP|EPOCH/.test(P().rejimen||'');
+const hasSteroid=()=>/CHOP|CHP|CVP|EPOCH|BEACOPP/.test(P().rejimen||'');
+function chemoDay(t=Date.now()){const k=dateMs(P().kemoAkhir);if(k==null)return null;const d=Math.round((sod(t)-k)/DAY);return d>=0?d:null}
+function age(){const d=dateMs(P().dob);if(!d)return null;const n=new Date(),b=new Date(d);let a=n.getFullYear()-b.getFullYear();if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))a--;return a}
+function bmi(w){const h=num(P().tinggi)/100;w=w??num(P().beratAsas);return h&&w?w/(h*h):null}
+function latestWeight(){const v=DB.records.filter(r=>r.type==='vital'&&num(r.weight)!=null).sort((a,b)=>b.ts-a.ts)[0];return v?+v.weight:null}
+const stageTxt=()=>P().peringkat?`${L('Peringkat','Stage')} ${P().peringkat}${P().simptomB||''}`:'';
+
+function getRange(mode,anchor){
+  if(mode==='hari'){const s=sod(anchor);return{s,e:addDays(s,1)}}
+  if(mode==='minggu'){const e=addDays(sod(anchor),1);return{s:addDays(e,-7),e}}
+  const d=new Date(anchor);return{s:new Date(d.getFullYear(),d.getMonth(),1).getTime(),e:new Date(d.getFullYear(),d.getMonth()+1,1).getTime()};
+}
+function rangeLabel(mode,r){
+  if(mode==='hari')return `${HARI()[new Date(r.s).getDay()]}, ${fmtDate(r.s)}`;
+  if(mode==='minggu')return `${fmtDate(r.s)} – ${fmtDate(r.e-1)}`;
+  const d=new Date(r.s);return `${BULAN_P()[d.getMonth()]} ${d.getFullYear()}`;
+}
+function dayList(r){const o=[];for(let t=r.s;t<r.e;t=addDays(t,1))o.push(t);return o}
+function dayIO(t0){
+  const t1=addDays(t0,1),rs=DB.records.filter(r=>r.ts>=t0&&r.ts<t1);
+  const by=k=>rs.filter(r=>r.type===k);
+  const m=by('makan'),mi=by('minum'),k=by('kencing'),b=by('berak');
+  return{t:t0,any:rs.some(r=>r.type!=='vital'),fluid:sum(mi.map(r=>+r.ml||0)),nMinum:mi.length,food:avg(m.map(r=>+r.porsi)),nMakan:m.length,
+    nUrine:k.length,dark:k.filter(r=>r.warna==='pekat').length,brown:k.filter(r=>r.warna==='coklat').length,red:k.filter(r=>r.warna==='oren'||r.warna==='merah'),
+    painUrine:k.filter(r=>r.sakit).length,nBM:b.length,diarrhea:b.filter(r=>+r.bristol>=6).length,hard:b.filter(r=>+r.bristol<=2).length,
+    blood:b.filter(r=>r.warna==='hitam'||r.warna==='darah').length};
+}
+
+const ORDER={kritikal:0,amaran:1,perhatian:2,info:3,baik:4};
+function analyze(r){
+  const now=Date.now(),p=P(),recs=DB.records.filter(x=>x.ts>=r.s&&x.ts<r.e);
+  const V=recs.filter(x=>x.type==='vital').sort((a,b)=>a.ts-b.ts);
+  const items=[],add=(lvl,title,text)=>items.push({lvl,title,text}),normal=[];
+  const vals=k=>V.map(x=>num(x[k])).filter(v=>v!=null);
+  const st={};['bpm','spo2','sys','dia','temp','weight','letih','sakit'].forEach(k=>{const a=vals(k);st[k]={n:a.length,avg:avg(a),min:a.length?Math.min(...a):null,max:a.length?Math.max(...a):null}});
+  const onChemo=['chemo','chemoimmuno','sct','cart'].includes(p.rawatan)||!!p.kemoAkhir;
+
+  // Suhu
+  if(st.temp.n){
+    if(st.temp.max>=38)add('kritikal',L('Demam ≥ 38.0°C dicatat','Fever ≥ 38.0°C recorded'),L(`Suhu tertinggi ${r1(st.temp.max)}°C. ${onChemo?'Semasa kemoterapi, demam boleh menandakan neutropenia febril (jangkitan ketika sel darah putih rendah) — ini kecemasan perubatan. ':''}Hubungi wad / talian onkologi atau pergi ke Jabatan Kecemasan dengan segera, walaupun pesakit nampak sihat. Jangan tunggu sehingga esok.`,`Highest temperature ${r1(st.temp.max)}°C. ${onChemo?'During chemotherapy, fever may signal febrile neutropenia (infection while white cells are low) — a medical emergency. ':''}Call the ward / oncology hotline or go to the Emergency Department now, even if the patient looks well. Do not wait until tomorrow.`));
+    else if(st.temp.max>=37.5)add('amaran',L('Suhu sedikit tinggi','Slightly raised temperature'),L(`Suhu tertinggi ${r1(st.temp.max)}°C. Ulang ukuran selepas 30–60 minit. Jika mencapai 38.0°C, atau ada menggigil / rasa tidak sihat, hubungi hospital segera.`,`Highest temperature ${r1(st.temp.max)}°C. Recheck in 30–60 minutes. If it reaches 38.0°C, or there are chills / feeling unwell, contact the hospital immediately.`));
+    else if(st.temp.min<35.5)add('amaran',L('Suhu badan rendah','Low body temperature'),L(`Suhu terendah ${r1(st.temp.min)}°C. Suhu rendah juga boleh menjadi tanda jangkitan pada pesakit kanser. Ulang ukuran; jika kekal rendah atau pesakit lemah/keliru, dapatkan rawatan.`,`Lowest temperature ${r1(st.temp.min)}°C. A low temperature can also signal infection in cancer patients. Recheck; if it stays low or the patient is weak/confused, seek care.`));
+    else normal.push(L('suhu','temperature'));
+  }
+  // Oksigen
+  if(st.spo2.n){
+    if(st.spo2.min<92)add('kritikal',L('Paras oksigen rendah','Low oxygen level'),L(`SpO₂ terendah ${r0(st.spo2.min)}%. Bacaan bawah 92% memerlukan penilaian segera, terutamanya jika ada sesak nafas, batuk atau demam. Pergi ke Jabatan Kecemasan.`,`Lowest SpO₂ ${r0(st.spo2.min)}%. Readings below 92% need urgent assessment, especially with breathlessness, cough or fever. Go to the Emergency Department.`));
+    else if(st.spo2.min<95)add('amaran',L('Paras oksigen di bawah normal','Oxygen below normal'),L(`SpO₂ terendah ${r0(st.spo2.min)}%. Pastikan pesakit berehat 5 minit, jari panas dan tiada pengilat kuku, kemudian ulang. Maklumkan doktor jika berterusan di bawah 95%.`,`Lowest SpO₂ ${r0(st.spo2.min)}%. Rest 5 minutes, make sure fingers are warm and free of nail polish, then recheck. Inform the doctor if it stays below 95%.`));
+    else normal.push(L('oksigen','oxygen'));
+  }
+  // Nadi
+  if(st.bpm.n){
+    const hi=vals('bpm').filter(v=>v>100).length;
+    if(st.bpm.max>=130)add('kritikal',L('Nadi sangat laju','Very fast pulse'),L(`Nadi tertinggi ${r0(st.bpm.max)} BPM. Nadi ≥130 semasa rehat perlu dinilai segera, terutamanya jika disertai demam, pening atau sesak nafas.`,`Highest pulse ${r0(st.bpm.max)} BPM. A resting pulse ≥130 needs urgent review, especially with fever, dizziness or breathlessness.`));
+    else if(hi)add('amaran',L('Nadi laju (takikardia)','Fast pulse (tachycardia)'),L(`${hi} bacaan melebihi 100 BPM (purata ${r0(st.bpm.avg)}). Punca biasa: demam, dehidrasi, anemia (Hb rendah selepas kemo), sakit atau kebimbangan. Pastikan minum cukup dan ukur semula ketika rehat.`,`${hi} reading(s) above 100 BPM (average ${r0(st.bpm.avg)}). Common causes: fever, dehydration, anaemia (low Hb after chemo), pain or anxiety. Drink enough and recheck at rest.`));
+    else if(st.bpm.min<50)add('amaran',L('Nadi perlahan','Slow pulse'),L(`Nadi terendah ${r0(st.bpm.min)} BPM. Maklumkan doktor jika disertai pening atau pitam.`,`Lowest pulse ${r0(st.bpm.min)} BPM. Inform the doctor if there is dizziness or fainting.`));
+    else normal.push(L('nadi','pulse'));
+  }
+  // Tekanan darah
+  if(st.sys.n||st.dia.n){
+    const bp=`${r0(st.sys.avg)}/${r0(st.dia.avg)} mmHg`;
+    if((st.sys.max??0)>=180||(st.dia.max??0)>=110)add('kritikal',L('Tekanan darah sangat tinggi','Very high blood pressure'),L(`Bacaan tertinggi ${r0(st.sys.max)}/${r0(st.dia.max)} mmHg. Rehat 5 minit dan ulang. Jika kekal ≥180/110 atau ada sakit kepala teruk, sakit dada atau penglihatan kabur — dapatkan rawatan segera.`,`Highest reading ${r0(st.sys.max)}/${r0(st.dia.max)} mmHg. Rest 5 minutes and recheck. If it stays ≥180/110 or there is severe headache, chest pain or blurred vision — seek care immediately.`));
+    else if(st.sys.min!=null&&st.sys.min<90)add('amaran',L('Tekanan darah rendah','Low blood pressure'),L(`Sistolik terendah ${r0(st.sys.min)} mmHg. Boleh berpunca daripada dehidrasi, cirit-birit atau jangkitan. Tingkatkan minum; jika disertai demam, pening teruk atau pitam, pergi ke hospital.`,`Lowest systolic ${r0(st.sys.min)} mmHg. May be due to dehydration, diarrhoea or infection. Drink more; with fever, severe dizziness or fainting, go to hospital.`));
+    else if((st.sys.avg??0)>=140||(st.dia.avg??0)>=90)add('amaran',L('Tekanan darah tinggi','High blood pressure'),L(`Purata ${bp}. ${hasSteroid()?'Steroid (prednisolon) dalam rejimen kemo boleh meningkatkan tekanan darah dan gula. ':''}Kurangkan garam dan maklumkan doktor pada temujanji seterusnya.`,`Average ${bp}. ${hasSteroid()?'The steroid (prednisolone) in the chemo regimen can raise blood pressure and sugar. ':''}Cut down on salt and tell the doctor at the next visit.`));
+    else if((st.sys.avg??0)>=130||(st.dia.avg??0)>=85)add('perhatian',L('Tekanan darah di sempadan atas','Blood pressure upper-borderline'),L(`Purata ${bp}. Teruskan pemantauan.`,`Average ${bp}. Keep monitoring.`));
+    else normal.push(L('tekanan darah','blood pressure'));
+  }
+  // Berat
+  const Wt=V.filter(x=>num(x.weight)!=null);
+  if(Wt.length){
+    const last=+Wt.at(-1).weight,first=+Wt[0].weight,base=num(p.beratAsas);let flag=false;
+    if(base){const pct=(base-last)/base*100;
+      if(pct>=10){add('amaran',L('Berat turun ≥10% berbanding berat asas','Weight down ≥10% from baseline'),L(`Berat terkini ${r1(last)} kg (turun ${r1(pct)}% daripada ${r1(base)} kg). Penurunan >10% adalah salah satu "simptom B" limfoma dan juga tanda kekurangan zat. Maklumkan doktor dan minta rujukan pakar dietetik.`,`Latest weight ${r1(last)} kg (down ${r1(pct)}% from ${r1(base)} kg). Loss >10% is one of the lymphoma "B symptoms" and a sign of malnutrition. Tell the doctor and ask for a dietitian referral.`));flag=true}
+      else if(pct>=5){add('amaran',L('Berat turun ≥5% berbanding berat asas','Weight down ≥5% from baseline'),L(`Berat terkini ${r1(last)} kg (turun ${r1(pct)}%). Tingkatkan tenaga & protein: makan sedikit tetapi kerap, tambah susu nutrisi (ONS). Bincang dengan pakar dietetik.`,`Latest weight ${r1(last)} kg (down ${r1(pct)}%). Boost energy & protein: small frequent meals, add oral nutrition supplements (ONS). Discuss with a dietitian.`));flag=true}}
+    if(Wt.length>1&&Math.abs(last-first)>=2&&(r.e-r.s)<=8*DAY){
+      if(last<first)add('amaran',L('Berat turun mendadak','Rapid weight loss'),L(`Turun ${r1(first-last)} kg dalam tempoh ini — semak pengambilan makanan dan cecair.`,`Down ${r1(first-last)} kg in this period — check food and fluid intake.`));
+      else add('amaran',L('Berat naik mendadak','Rapid weight gain'),L(`Naik ${r1(last-first)} kg dalam tempoh singkat — boleh jadi pengumpulan cecair (bengkak kaki/perut) atau kesan steroid. Maklumkan doktor jika ada bengkak atau sesak nafas.`,`Up ${r1(last-first)} kg in a short time — possibly fluid retention (swollen legs/abdomen) or steroid effect. Tell the doctor if there is swelling or breathlessness.`));
+      flag=true}
+    if(!flag)normal.push(L('berat badan','weight'));
+  }
+  if(st.sakit.n&&st.sakit.max>=7)add('amaran',L('Skor kesakitan tinggi','High pain score'),L(`Skor sakit tertinggi ${st.sakit.max}/10. Sakit yang tidak terkawal perlu dimaklumkan — ubat tahan sakit mungkin perlu diselaraskan.`,`Highest pain score ${st.sakit.max}/10. Uncontrolled pain should be reported — pain relief may need adjusting.`));
+  if(st.letih.n&&st.letih.avg>=7)add('perhatian',L('Keletihan teruk','Severe fatigue'),L(`Purata skor letih ${r1(st.letih.avg)}/10. Rehat berjadual, aktiviti ringan (berjalan 10–15 minit) jika mampu. Keletihan melampau boleh disebabkan anemia — semak keputusan darah.`,`Average fatigue ${r1(st.letih.avg)}/10. Schedule rest, light activity (10–15 min walk) if able. Extreme fatigue may be due to anaemia — check blood results.`));
+
+  // Simptom
+  const sym={};V.forEach(x=>(x.sym||[]).forEach(s=>sym[s]=(sym[s]||0)+1));
+  const h=s=>sym[s]||0;
+  if(h('sesak'))add('kritikal',L('Sesak nafas dilaporkan','Shortness of breath reported'),L(`Dilaporkan ${h('sesak')} kali. Sesak nafas pada pesakit limfoma boleh berpunca daripada jangkitan paru-paru, anemia atau tekanan nodus pada saluran pernafasan. Dapatkan penilaian segera.`,`Reported ${h('sesak')} time(s). In lymphoma, breathlessness may come from lung infection, anaemia or nodes pressing on the airway. Get urgent assessment.`));
+  if(h('lebam'))add('amaran',L('Lebam atau pendarahan','Bruising or bleeding'),L(`Boleh menandakan platelet rendah selepas kemo. Elak berus gigi keras & pisau cukur biasa. Jika pendarahan tidak berhenti dalam 10 minit, ada darah dalam muntah/najis, atau bintik merah merebak — pergi ke hospital.`,`May indicate low platelets after chemo. Avoid hard toothbrushes and razors. If bleeding doesn't stop within 10 minutes, there is blood in vomit/stool, or red spots are spreading — go to hospital.`));
+  if(h('muntah'))add('amaran',L('Muntah','Vomiting'),L(`Dilaporkan ${h('muntah')} kali. Ambil ubat anti-muntah seperti dipreskripsi. Hubungi hospital jika tidak dapat menahan cecair lebih 12–24 jam.`,`Reported ${h('muntah')} time(s). Take anti-sickness medicine as prescribed. Contact the hospital if unable to keep fluids down for more than 12–24 hours.`));
+  if(h('peluh')||h('demam'))add('amaran',L('Simptom B (peluh malam / demam)','B symptoms (night sweats / fever)'),L(`Peluh malam yang membasahkan baju atau demam berulang boleh menandakan aktiviti limfoma atau jangkitan. Catat kekerapannya dan maklumkan kepada pakar onkologi.`,`Drenching night sweats or recurrent fever may indicate lymphoma activity or infection. Note how often and tell the oncologist.`));
+  if(h('nodus'))add('amaran',L('Bengkak nodus limfa','Swollen lymph nodes'),L(`Maklumkan doktor tentang lokasi dan saiz bengkak, terutamanya jika baru atau semakin membesar.`,`Tell the doctor the location and size, especially if new or growing.`));
+  if(h('ulser'))add('perhatian',L('Ulser mulut (mukositis)','Mouth ulcers (mucositis)'),L(`Kumur air garam / bikarbonat (½ sudu teh dalam 1 cawan air) 4–6 kali sehari, guna berus gigi lembut, elak makanan pedas, masam dan panas.`,`Rinse with salt / bicarbonate water (½ tsp in 1 cup) 4–6 times a day, use a soft toothbrush, avoid spicy, acidic and hot food.`));
+  if(h('kebas'))add('perhatian',L('Kebas / kesemutan','Numbness / tingling'),L(`${hasVinca()?'Vincristine/vinblastine dalam rejimen boleh menyebabkan neuropati. ':''}Maklumkan doktor sebelum kitaran seterusnya; berhati-hati dengan air panas dan risiko jatuh.`,`${hasVinca()?'Vincristine/vinblastine in the regimen can cause neuropathy. ':''}Tell the doctor before the next cycle; take care with hot water and risk of falls.`));
+  if(h('loya')||h('selera'))add('perhatian',L('Loya / hilang selera','Nausea / poor appetite'),L(`Makan sedikit tetapi kerap (6–8 kali sehari), pilih makanan kering & hambar, elak bau masakan kuat. Ambil ubat anti-loya 30 minit sebelum makan jika dipreskripsi.`,`Eat small, frequent meals (6–8 a day), choose dry & bland foods, avoid strong cooking smells. Take anti-nausea medicine 30 minutes before meals if prescribed.`));
+  if(h('batuk'))add('perhatian',L('Batuk','Cough'),L(`Pantau suhu dan SpO₂. Batuk dengan demam atau kahak berwarna perlu dinilai doktor.`,`Monitor temperature and SpO₂. Cough with fever or coloured phlegm needs a doctor's review.`));
+  if(h('gatal'))add('perhatian',L('Gatal kulit','Itchy skin'),L(`Gatal boleh berkaitan limfoma (terutama Hodgkin) atau ubat. Guna pelembap tanpa pewangi dan maklumkan doktor jika berterusan.`,`Itch can be linked to lymphoma (especially Hodgkin) or medication. Use fragrance-free moisturiser and tell the doctor if it persists.`));
+  if(h('letih')&&!(st.letih.n&&st.letih.avg>=7))add('perhatian',L('Keletihan','Fatigue'),L(`Keletihan adalah kesan sampingan biasa. Seimbangkan rehat dan aktiviti ringan; laporkan jika semakin teruk.`,`Fatigue is a common side effect. Balance rest with light activity; report if it worsens.`));
+
+  // Pengambilan & penyingkiran
+  const days=dayList(r).filter(t=>t<=now).map(dayIO),io={days:days.filter(d=>d.any).length};
+  const todayOnly=(r.e-r.s)<=DAY&&now<r.e&&now>=r.s;
+  const fd=days.filter(d=>d.nMinum);io.fluidAvg=avg(fd.map(d=>d.fluid));io.fluidTotal=sum(fd.map(d=>d.fluid));
+  const limit=num(p.hadCecair),target=limit||2000;
+  if(fd.length){const v=io.fluidAvg;
+    if(limit&&v>limit)add('amaran',L('Melebihi had cecair','Above fluid limit'),L(`${todayOnly?'Jumlah setakat ini':'Purata'} ${r0(v)} ml/hari melebihi had ${limit} ml yang ditetapkan doktor.`,`${todayOnly?'Total so far':'Average'} ${r0(v)} ml/day exceeds the ${limit} ml limit set by the doctor.`));
+    else if(!limit&&!todayOnly&&v<1000)add('amaran',L('Pengambilan cecair sangat rendah','Very low fluid intake'),L(`Purata hanya ${r0(v)} ml/hari. Risiko dehidrasi dan kerosakan buah pinggang (terutama selepas kemo). Sasarkan 2–3 liter sehari kecuali dihadkan doktor. Jika tidak mampu minum, hubungi hospital.`,`Average only ${r0(v)} ml/day. Risk of dehydration and kidney injury (especially after chemo). Aim for 2–3 litres a day unless restricted. If unable to drink, contact the hospital.`));
+    else if(!limit&&!todayOnly&&v<1500)add('amaran',L('Pengambilan cecair rendah','Low fluid intake'),L(`Purata ${r0(v)} ml/hari (sasaran 2,000–3,000 ml). Letak botol air berdekatan, minum sedikit setiap 15–30 minit; sup, susu dan jus juga dikira.`,`Average ${r0(v)} ml/day (target 2,000–3,000 ml). Keep a bottle nearby and sip every 15–30 minutes; soup, milk and juice count too.`));
+    else if(!limit&&todayOnly&&v<target)add('info',L('Teruskan minum','Keep drinking'),L(`Setakat ini ${r0(v)} ml. Perlu ${r0(target-v)} ml lagi untuk sasaran ${target} ml hari ini.`,`${r0(v)} ml so far. ${r0(target-v)} ml more to reach today's ${target} ml target.`));
+    else normal.push(L('cecair','fluids'));
+  }
+  const foods=recs.filter(x=>x.type==='makan').map(x=>+x.porsi);io.foodAvg=avg(foods);io.nMakan=foods.length;
+  if(foods.length){const z=foods.filter(v=>v===0).length;
+    if(io.foodAvg<50)add('amaran',L('Pengambilan makanan rendah','Low food intake'),L(`Purata hanya ${r0(io.foodAvg)}% hidangan dihabiskan${z?` (${z} kali tidak makan)`:''}. Pilih makanan tinggi protein & tenaga (telur, ikan, ayam, susu, kekacang), tambah ONS 1–2 kali sehari dan minta rujukan pakar dietetik.`,`Only ${r0(io.foodAvg)}% of meals finished on average${z?` (${z} missed meal(s))`:''}. Choose high-protein, high-energy foods (eggs, fish, chicken, milk, legumes), add ONS 1–2 times a day and ask for a dietitian referral.`));
+    else if(io.foodAvg<75)add('perhatian',L('Pengambilan makanan sederhana','Moderate food intake'),L(`Purata ${r0(io.foodAvg)}% hidangan. Tambah snek berkhasiat di antara waktu makan.`,`Average ${r0(io.foodAvg)}% of meals. Add nutritious snacks between meals.`));
+    else normal.push(L('pemakanan','nutrition'));
+  }
+  // Kencing
+  const ud=days.filter(d=>d.nUrine);io.urineAvg=avg(ud.map(d=>d.nUrine));io.urineTotal=sum(ud.map(d=>d.nUrine));
+  if(ud.length){let issue=false;
+    const dark=sum(days.map(d=>d.dark)),brown=sum(days.map(d=>d.brown)),pain=sum(days.map(d=>d.painUrine));
+    const reds=days.flatMap(d=>d.red),explained=reds.filter(x=>{const c=chemoDay(x.ts);return hasDoxo()&&c!=null&&c<=2}),unexpl=reds.filter(x=>!explained.includes(x));
+    if(unexpl.length){add('kritikal',L('Air kencing merah / berdarah','Red / bloody urine'),L(`Dicatat ${unexpl.length} kali. Darah dalam air kencing perlu dinilai segera (cth. jangkitan, platelet rendah, atau kesan ubat seperti siklofosfamid). Hubungi hospital.`,`Recorded ${unexpl.length} time(s). Blood in urine needs prompt review (e.g. infection, low platelets, or drug effects such as cyclophosphamide). Contact the hospital.`));issue=true}
+    if(explained.length)add('info',L('Air kencing merah selepas kemo','Red urine after chemo'),L(`Doksorubisin (ubat berwarna merah dalam rejimen anda) biasanya menyebabkan air kencing merah/merah jambu selama 1–2 hari selepas rawatan — ini dijangka. Hubungi hospital jika berterusan lebih 48 jam atau ada pedih kencing.`,`Doxorubicin (the red drug in your regimen) commonly turns urine red/pink for 1–2 days after treatment — this is expected. Contact the hospital if it lasts over 48 hours or there is burning.`));
+    if(brown){add('amaran',L('Air kencing berwarna coklat','Brown urine'),L(`Boleh menandakan dehidrasi teruk atau masalah hati. Tingkatkan minum dan maklumkan doktor, terutamanya jika mata/kulit kekuningan.`,`May indicate severe dehydration or liver problems. Drink more and tell the doctor, especially if eyes/skin look yellow.`));issue=true}
+    if(dark){add('perhatian',L('Air kencing pekat','Concentrated urine'),L(`Dicatat ${dark} kali — tanda badan kurang air. Tingkatkan pengambilan cecair.`,`Recorded ${dark} time(s) — a sign of low fluids. Increase intake.`));issue=true}
+    if(pain){add('amaran',L('Pedih / sakit semasa kencing','Pain / burning on urination'),L(`Kemungkinan jangkitan saluran kencing. Pesakit kemo lebih mudah dijangkiti — maklumkan doktor, lebih-lebih lagi jika ada demam.`,`Possible urinary tract infection. Chemo patients are more prone to infection — tell the doctor, especially with fever.`));issue=true}
+    if(!todayOnly&&io.urineAvg<4){add('amaran',L('Kekerapan kencing rendah','Low urine frequency'),L(`Purata ${r1(io.urineAvg)} kali sehari (normal 4–8). Boleh menandakan dehidrasi atau masalah buah pinggang. Tingkatkan minum; hubungi hospital jika tidak kencing lebih 8–12 jam.`,`Average ${r1(io.urineAvg)} times a day (normal 4–8). May signal dehydration or kidney problems. Drink more; contact the hospital if no urine for 8–12 hours.`));issue=true}
+    if(!issue)normal.push(L('air kencing','urine'));
+  }
+  // Berak
+  io.bmTotal=sum(days.map(d=>d.nBM));io.diarrheaTotal=sum(days.map(d=>d.diarrhea));io.diarrheaMax=Math.max(0,...days.map(d=>d.diarrhea));
+  const blood=sum(days.map(d=>d.blood)),hard=sum(days.map(d=>d.hard));let bIssue=false;
+  if(blood){add('kritikal',L('Najis hitam atau berdarah','Black or bloody stool'),L(`Dicatat ${blood} kali. Boleh menandakan pendarahan saluran pencernaan (risiko lebih tinggi jika platelet rendah). Dapatkan rawatan segera.`,`Recorded ${blood} time(s). May indicate gut bleeding (higher risk with low platelets). Seek care immediately.`));bIssue=true}
+  if(io.diarrheaMax>=7){add('kritikal',L('Cirit-birit teruk','Severe diarrhoea'),L(`Sehingga ${io.diarrheaMax} kali sehari. Risiko dehidrasi dan ketidakseimbangan garam. Hubungi hospital segera.`,`Up to ${io.diarrheaMax} times a day. Risk of dehydration and electrolyte imbalance. Contact the hospital now.`));bIssue=true}
+  else if(io.diarrheaMax>=4){add('amaran',L('Cirit-birit','Diarrhoea'),L(`Sehingga ${io.diarrheaMax} kali sehari. Minum larutan ORS, makan makanan ringan (bubur, roti, pisang), elak susu & makanan berminyak. Hubungi hospital jika disertai demam atau berlarutan >24 jam.`,`Up to ${io.diarrheaMax} times a day. Drink ORS, eat bland food (porridge, toast, banana), avoid milk & greasy food. Contact the hospital if there is fever or it lasts >24 hours.`));bIssue=true}
+  else if(io.diarrheaTotal){add('perhatian',L('Najis lembik / cair','Loose stools'),L(`${io.diarrheaTotal} kali dicatat. Pastikan cecair mencukupi.`,`${io.diarrheaTotal} recorded. Keep up fluids.`));bIssue=true}
+  if(hard){add('perhatian',L('Najis keras','Hard stools'),L(`${hard} kali najis keras (Bristol 1–2). Tambah serat (buah, sayur, oat) dan air; julap jika dipreskripsi.`,`${hard} hard stool(s) (Bristol 1–2). Add fibre (fruit, veg, oats) and water; laxatives if prescribed.`));bIssue=true}
+  const ref=Math.min(r.e,now),bAll=DB.records.filter(x=>x.type==='berak'&&x.ts<ref);
+  if(bAll.length&&ref>r.s){const gap=(ref-Math.max(...bAll.map(x=>x.ts)))/DAY;
+    if(gap>=3){const g=r0(Math.floor(gap));add('amaran',L('Tidak buang air besar ≥3 hari','No bowel movement for ≥3 days'),L(`Kali terakhir ${g} hari lalu. ${hasVinca()?'Vincristine/vinblastine dan ubat anti-loya (cth. ondansetron) sering menyebabkan sembelit. ':''}Minum lebih, tambah serat dan bergerak. Hubungi doktor jika perut kembung, sakit atau muntah.`,`Last one ${g} days ago. ${hasVinca()?'Vincristine/vinblastine and anti-sickness drugs (e.g. ondansetron) often cause constipation. ':''}Drink more, add fibre and keep moving. Contact the doctor if bloated, in pain or vomiting.`));bIssue=true}}
+  if(io.bmTotal&&!bIssue)normal.push(L('buang air besar','bowels'));
+
+  // Nadir kemo
+  const cd=chemoDay(Math.min(r.e-1,now));
+  if(cd!=null&&cd>=7&&cd<=14)add('info',L(`Tempoh nadir (hari ke-${cd} selepas kemo)`,`Nadir period (day ${cd} after chemo)`),L(`Sel darah putih biasanya paling rendah pada hari 7–14. Amalkan cuci tangan, pakai pelitup di tempat sesak, elak orang yang sakit, makan makanan yang dimasak sepenuhnya, dan ukur suhu sekurang-kurangnya 2 kali sehari.`,`White cells are usually lowest on days 7–14. Wash hands often, wear a mask in crowds, avoid sick people, eat thoroughly cooked food, and check temperature at least twice a day.`));
+
+  if(normal.length)add('baik',L('Dalam julat normal','Within normal range'),L(`Bacaan ${normal.join(', ')} berada dalam julat yang dijangka. Teruskan merekod secara konsisten.`,`Readings for ${normal.join(', ')} are within the expected range. Keep recording consistently.`));
+  items.sort((a,b)=>ORDER[a.lvl]-ORDER[b.lvl]);
+  return{items,st,io,V,recs,days,sym,target};
+}
+const LVL={kritikal:['KRITIKAL','CRITICAL'],amaran:['AMARAN','WARNING'],perhatian:['PERHATIAN','ATTENTION'],baik:['STABIL','STABLE'],info:['TIADA DATA','NO DATA']};
+function conclusion(a,mode){
+  if(!a.recs.length)return{lvl:'info',text:L('Tiada rekod untuk tempoh ini. Mulakan merekod tanda vital dan pengambilan harian untuk mendapatkan rumusan.','No records for this period. Start recording vitals and daily intake to get a summary.')};
+  const w=a.items.find(i=>i.lvl!=='info')?.lvl||'baik';
+  const T={kritikal:L('Terdapat TANDA BAHAYA yang memerlukan perhatian perubatan segera. Hubungi wad / talian onkologi 24 jam atau pergi ke Jabatan Kecemasan terdekat (999).','There are DANGER SIGNS needing urgent medical attention. Call the ward / 24-hour oncology hotline or go to the nearest Emergency Department (999).'),
+    amaran:L('Terdapat beberapa bacaan atau simptom di luar julat normal. Pantau dengan lebih kerap dan maklumkan kepada doktor / jururawat onkologi, terutamanya jika berlarutan atau bertambah teruk.','Some readings or symptoms are outside the normal range. Monitor more often and inform the oncology doctor / nurse, especially if they persist or worsen.'),
+    perhatian:L('Keadaan secara umum stabil, dengan beberapa perkara kecil yang boleh diperbaiki.','Generally stable, with a few minor things to improve.'),
+    baik:L('Keadaan stabil — semua parameter yang direkod berada dalam julat normal.','Stable — all recorded parameters are within the normal range.')};
+  const per={hari:L('hari ini','this day'),minggu:L('minggu ini','this week'),bulan:L('bulan ini','this month')}[mode];
+  const nv=a.V.length,nd=a.recs.length-nv;
+  return{lvl:w,text:`${T[w]} (${L(`${nv} rekod vital dan ${nd} rekod harian ${per}`,`${nv} vital and ${nd} daily records ${per}`)}.)`};
+}
+
+/* ================= Carta (SVG) ================= */
+function niceTicks(lo,hi,n){const st0=(hi-lo)/n,mag=10**Math.floor(Math.log10(st0)),e=st0/mag,step=(e>=7.5?10:e>=3.5?5:e>=1.5?2:1)*mag,o=[];for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)o.push(+v.toFixed(4));return o}
+function xTicks(r,mode){
+  if(mode==='hari')return[0,6,12,18,24].map(h=>({t:r.s+h*36e5,l:h===24?'24:00':pad(h)+':00'}));
+  if(mode==='minggu')return dayList(r).map(t=>({t:t+DAY/2,l:HARI()[new Date(t).getDay()].slice(0,3)}));
+  return dayList(r).filter(t=>[1,8,15,22,29].includes(new Date(t).getDate())).map(t=>({t:t+DAY/2,l:String(new Date(t).getDate())}));
+}
+function chart(o){
+  const pts=o.series.flatMap(s=>s.pts);
+  const head=`<h4>${o.title}</h4>`+(o.series.length>1?`<div class="legend">${o.series.map(s=>`<span><i style="background:${s.color}"></i>${s.name}</span>`).join('')}</div>`:'');
+  if(!pts.length)return `<div class="card chart">${head}<p class="muted small">${L('Tiada data dalam tempoh ini.','No data in this period.')}</p></div>`;
+  const W=340,H=180,Lm=38,R=12,T=12,B=24,iw=W-Lm-R,ih=H-T-B;
+  const ys=pts.map(p=>p.y);if(o.band)ys.push(...o.band);if(o.target!=null)ys.push(o.target);
+  let lo=Math.min(...ys),hi=Math.max(...ys);const pd=(hi-lo)*.15||(o.pad||1);hi+=pd;lo=o.bars?0:lo-pd;
+  const X=t=>Lm+(t-o.r.s)/(o.r.e-o.r.s)*iw,Y=v=>T+(hi-v)/(hi-lo)*ih;
+  let g='';
+  if(o.band){const y1=Y(o.band[1]),y0=Y(o.band[0]);g+=`<rect x="${Lm}" y="${y1}" width="${iw}" height="${y0-y1}" rx="4" class="band"/><text x="${W-R-3}" y="${y1+10}" class="bandl" text-anchor="end">${L('julat normal','normal range')}</text>`}
+  niceTicks(lo,hi,4).forEach(t=>{const y=Y(t);g+=`<line x1="${Lm}" x2="${W-R}" y1="${y}" y2="${y}" class="grid"/><text x="${Lm-6}" y="${y+3.5}" class="ax" text-anchor="end">${t>=1000?(t/1000)+'k':t}</text>`});
+  xTicks(o.r,o.mode).forEach(x=>{g+=`<text x="${X(x.t)}" y="${H-6}" class="ax" text-anchor="middle">${x.l}</text>`});
+  if(o.target!=null)g+=`<line x1="${Lm}" x2="${W-R}" y1="${Y(o.target)}" y2="${Y(o.target)}" class="tgt"/><text x="${Lm+3}" y="${Y(o.target)-4}" class="bandl">${L('sasaran','target')} ${o.target}</text>`;
+  let hits='';
+  o.series.forEach(s=>{
+    const ps=[...s.pts].sort((a,b)=>a.x-b.x);
+    if(o.bars){const n=(o.r.e-o.r.s)/DAY,bw=Math.max(3,iw/n-2);
+      ps.forEach(p=>{const x=X(p.x)-bw/2,y0=Y(0),y1=Y(p.y),rr=Math.min(4,bw/2,Math.max(0,y0-y1));
+        g+=`<path d="M${x},${y0}V${y1+rr}Q${x},${y1} ${x+rr},${y1}H${x+bw-rr}Q${x+bw},${y1} ${x+bw},${y1+rr}V${y0}Z" fill="${s.color}"/>`;
+        hits+=`<rect x="${x-1}" y="${T}" width="${bw+2}" height="${ih}" class="hit" data-tip="${esc(p.tip)}"/>`});
+    }else{
+      if(ps.length>1)g+=`<path d="${ps.map((p,i)=>(i?'L':'M')+X(p.x).toFixed(1)+','+Y(p.y).toFixed(1)).join('')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      ps.forEach(p=>{g+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="4" fill="${s.color}" stroke="var(--solid)" stroke-width="2"/>`;hits+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="13" class="hit" data-tip="${esc(p.tip)}"/>`});
+    }
+  });
+  return `<div class="card chart">${head}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title)}">${g}${hits}</svg></div>`;
+}
+function vitalPts(V,k,mode,unit,dec=0){
+  const f=dec?r1:r0,rs=V.filter(x=>num(x[k])!=null);
+  if(mode==='hari')return rs.map(x=>({x:x.ts,y:+x[k],tip:`${fmtTime(x.ts)} · ${f(+x[k])} ${unit}`}));
+  const g={};rs.forEach(x=>{const d=sod(x.ts);(g[d]=g[d]||[]).push(+x[k])});
+  return Object.entries(g).map(([d,a])=>({x:+d+DAY/2,y:avg(a),tip:`${fmtDate(+d)} · ${L('purata','avg')} ${f(avg(a))} ${unit} (${a.length})`}));
+}
+const tipEl=$('#tip');
+document.addEventListener('pointerover',e=>{const h=e.target.closest&&e.target.closest('[data-tip]');if(!h)return;tipEl.textContent=h.dataset.tip;const b=h.getBoundingClientRect();tipEl.style.left=(b.left+b.width/2)+'px';tipEl.style.top=(b.top+Math.min(b.height/2,13))+'px';tipEl.classList.add('on')});
+document.addEventListener('pointerout',e=>{if(e.target.closest&&e.target.closest('[data-tip]'))tipEl.classList.remove('on')});
+window.addEventListener('scroll',()=>tipEl.classList.remove('on'),{passive:true});
+
+/* ================= Komponen UI ================= */
+function alertHTML(i){const ic={kritikal:'!',amaran:'!',perhatian:'•',info:'i',baik:'✓'}[i.lvl];return `<div class="alert lv-${i.lvl}"><span class="ic">${ic}</span><div><b>${esc(i.title)}</b><p>${esc(i.text)}</p></div></div>`}
+function callBtn(){const t=P().hotline;return t?`<a class="btn call noprint" href="tel:${esc(t)}">📞 ${L('Hubungi talian onkologi','Call oncology hotline')}</a>`:`<a class="btn call noprint" href="tel:999">📞 ${L('Hubungi 999','Call 999')}</a>`}
+function recSummary(r){
+  switch(r.type){
+    case 'vital':{const a=[];if(num(r.bpm)!=null)a.push(`${L('Nadi','Pulse')} ${r.bpm}`);if(num(r.spo2)!=null)a.push(`SpO₂ ${r.spo2}%`);if(num(r.sys)!=null||num(r.dia)!=null)a.push(`${L('TD','BP')} ${r.sys??'–'}/${r.dia??'–'}`);if(num(r.temp)!=null)a.push(`${r.temp}°C`);if(num(r.weight)!=null)a.push(`${r.weight} kg`);if(num(r.letih)!=null)a.push(`${L('Letih','Fatigue')} ${r.letih}/10`);if(num(r.sakit)!=null)a.push(`${L('Sakit','Pain')} ${r.sakit}/10`);
+      return a.join(' · ')+((r.sym||[]).length?`<small>${L('Simptom','Symptoms')}: ${esc(r.sym.map(s=>labOf(SYM,s)).join(', '))}</small>`:'')}
+    case 'makan':return `${esc(labOf(MEAL,r.waktu)||tName('makan'))}${r.makanan?': '+esc(r.makanan):''} — ${labOf(PORSI,r.porsi)}${r.selera?`<small>${L('Selera','Appetite')}: ${esc(labOf(SELERA,r.selera))}</small>`:''}`;
+    case 'minum':return `${esc(labOf(DRINK,r.jenis))} · ${r.ml} ml`;
+    case 'kencing':return `${esc(labOf(URINE,r.warna))}${r.ml?` · ~${r.ml} ml`:''}${r.sakit?' · '+L('pedih','burning'):''}`;
+    case 'berak':return `Bristol ${r.bristol} — ${labOf(BRISTOL,r.bristol)}<small>${esc(labOf(STOOL,r.warna))}${r.sakit?' · '+L('sakit/teran','pain/straining'):''}</small>`;
+  }
+}
+function recList(rs,showDate){
+  if(!rs.length)return `<p class="muted small">${L('Belum ada rekod.','No records yet.')}</p>`;
+  return [...rs].sort((a,b)=>b.ts-a.ts).map(r=>`<div class="rec"><span class="i">${TYPES[r.type][0]}</span><div class="t">${recSummary(r)}${r.nota?`<small>📝 ${esc(r.nota)}</small>`:''}<small>${showDate?fmtDate(r.ts)+', ':''}${fmtTime(r.ts)}</small></div><button data-del="${r.id}" aria-label="${L('Padam rekod','Delete record')}" title="${L('Padam','Delete')}">🗑</button></div>`).join('');
+}
+function addRecord(o){o.id=uid();DB.records.push(o);save()}
+function chipsRadio(name,list,checked){return `<div class="chips">${list.map(o=>{const c=o[3];return `<label class="chip"><input type="radio" name="${name}" value="${esc(o[0])}" ${String(o[0])===String(checked)?'checked':''}><span>${c?`<i class="sw" style="background:${c}"></i>`:''}${esc(lab(o))}</span></label>`}).join('')}</div>`}
+
+/* ================= Paparan ================= */
+const S={tab:'utama',mode:'minggu',anchor:Date.now(),io:'makan'};
+const TABS=[['utama','🏠','Utama','Home'],['vital','❤️','Vital','Vitals'],['harian','🍽️','Harian','Daily'],['ringkasan','📊','Rumusan','Summary'],['profil','👤','Pesakit','Patient']];
+function chrome(){
+  document.documentElement.lang=SET.lang;
+  const title=appTitle();
+  $('#hdrTitle').textContent=title;document.title=title;$('#appleTitle').content=title;
+  const cd=chemoDay(),p=P();
+  $('#hdrSub').textContent=[p.jenis?labOf(OPT.jenis,p.jenis).replace('Non-Hodgkin: ','NHL · '):L('Pesakit limfoma','Lymphoma patient'),cd!=null&&cd<=60?L(`Hari ke-${cd} selepas kemo`,`Day ${cd} after chemo`):''].filter(Boolean).join(' · ');
+  $('#langBtn').textContent=SET.lang==='en'?'BM':'EN';
+  $('#langBtn').title=L('Tukar ke English','Switch to Bahasa Melayu');
+  $('#themeBtn').textContent={auto:'🌓',light:'☀️',dark:'🌙'}[SET.theme];
+  $('#themeBtn').title=L('Tema: ','Theme: ')+themeName(SET.theme);
+  $('#tabs').setAttribute('aria-label',L('Navigasi utama','Main navigation'));
+  $('#tabs').innerHTML=TABS.map(([k,i,ms,en])=>`<button data-tab="${k}" class="${k===S.tab?'on':''}"><span class="i">${i}</span>${SET.lang==='en'?en:ms}</button>`).join('');
+}
+const themeName=t=>({auto:L('Automatik','Automatic'),light:L('Cerah','Light'),dark:L('Gelap','Dark')})[t];
+function applyTheme(){
+  const root=document.documentElement;
+  if(SET.theme==='auto')delete root.dataset.theme;else root.dataset.theme=SET.theme;
+  const dark=SET.theme==='dark'||(SET.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  $('#themeColor').content=dark?'#0b0e15':'#eaf1fb';
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(SET.theme==='auto')applyTheme()});
+function setLang(l){SET.lang=l;saveSet();render()}
+function setTheme(t){SET.theme=t;saveSet();applyTheme();render()}
+function go(tab,extra){S.tab=tab;Object.assign(S,extra||{});render();window.scrollTo(0,0)}
+function render(){chrome();const v=$('#view');v.innerHTML=`<div class="view">${VIEWS[S.tab]()}</div>`;(BIND[S.tab]||(()=>{}))(v)}
+
+const VIEWS={
+utama(){
+  const p=P(),cd=chemoDay(),r=getRange('hari',Date.now()),a=analyze(r),io=dayIO(sod(Date.now())),today=sod(Date.now());
+  const last=k=>DB.records.filter(x=>x.type==='vital'&&num(x[k])!=null).sort((a,b)=>b.ts-a.ts)[0];
+  const lv=(k,u,dec)=>{const x=last(k);return x?`${dec?r1(+x[k]):r0(+x[k])}<small> ${u}</small>`:'–'};
+  const when=x=>x?(sod(x.ts)===today?fmtTime(x.ts):fmtDate(x.ts)):L('belum direkod','not recorded');
+  const lbp=last('sys');
+  const tgt=a.target,flags=a.items.filter(i=>i.lvl!=='baik'),crit=flags.some(i=>i.lvl==='kritikal');
+  const nxt=dateMs(p.kemoSeterusnya),toNext=nxt!=null?Math.round((nxt-today)/DAY):null;
+  const h=new Date().getHours(),greet=h<12?L('Selamat pagi','Good morning'):h<15?L('Selamat tengah hari','Good afternoon'):h<19?L('Selamat petang','Good evening'):L('Selamat malam','Good evening');
+  return `
+  <div class="card hero">
+    ${pName()?`<div class="muted small">${greet},</div><h3 style="margin:2px 0 2px">${esc(p.nama)}</h3><div class="muted small">${esc([labOf(OPT.jenis,p.jenis),stageTxt(),labOf(OPT.rejimen,p.rejimen),p.kitaran?`${L('Kitaran','Cycle')} ${p.kitaran}${p.jumKitaran?'/'+p.jumKitaran:''}`:''].filter(Boolean).join(' · '))}</div>`
+      :`<h3 style="margin:0">${L('Selamat datang 👋','Welcome 👋')}</h3><div class="muted small">${L('Lengkapkan butiran pesakit supaya rekod dinamakan dan cadangan disesuaikan dengan rawatan limfoma.','Complete the patient details so the record is personalised and advice matches the lymphoma treatment.')}</div><button class="btn sm" style="margin-top:10px" data-go="profil">${L('Isi profil pesakit','Fill in patient profile')}</button>`}
+    <div>${cd!=null&&cd<=60?`<span class="badge">${L(`Hari ke-${cd} selepas kemo`,`Day ${cd} after chemo`)}${cd>=7&&cd<=14?L(' · tempoh nadir',' · nadir period'):''}</span>`:''}${toNext!=null&&toNext>=0?`<span class="badge">${L('Kemo seterusnya','Next chemo')}: ${toNext===0?L('hari ini','today'):L(`${toNext} hari lagi`,`in ${toNext} day${toNext>1?'s':''}`)}</span>`:''}</div>
+  </div>
+  <div class="card">
+    <h3>${L('Rekod pantas','Quick log')}</h3>
+    <div class="quick">${Object.keys(TYPES).map(k=>`<button data-add="${k}"><span class="i">${TYPES[k][0]}</span>${tName(k)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:9px"><button class="btn sm" data-water="250">💧 +250 ml ${L('air','water')}</button><button class="btn sm" data-water="150">💧 +150 ml</button><button class="btn sm" data-pee="1">🚻 ${L('Kencing (biasa)','Urine (normal)')}</button></div>
+  </div>
+  <div class="card">
+    <h3>${L('Amaran & cadangan hari ini','Today’s alerts & advice')}</h3>
+    ${flags.length?flags.slice(0,5).map(alertHTML).join('')+(crit?`<div class="row">${callBtn()}</div>`:''):`<p class="muted small">${L('Tiada amaran setakat ini.','No alerts so far.')} ${a.recs.length?'':L('Belum ada rekod hari ini.','No records today yet.')}</p>`}
+    ${flags.length>5?`<button class="btn sm" data-go="ringkasan" data-mode="hari">${L('Lihat semua','See all')} (${flags.length})</button>`:''}
+  </div>
+  <div class="card">
+    <h3>${L('Ringkasan hari ini','Today at a glance')}</h3>
+    <div class="tiles">
+      <div class="tile"><div class="k">${L('Suhu','Temperature')}</div><div class="v">${lv('temp','°C',1)}</div><div class="d">${when(last('temp'))}</div></div>
+      <div class="tile"><div class="k">${L('Oksigen','Oxygen')} SpO₂</div><div class="v">${lv('spo2','%')}</div><div class="d">${when(last('spo2'))}</div></div>
+      <div class="tile"><div class="k">${L('Nadi','Pulse')}</div><div class="v">${lv('bpm','BPM')}</div><div class="d">${when(last('bpm'))}</div></div>
+      <div class="tile"><div class="k">${L('Tekanan darah','Blood pressure')}</div><div class="v">${lbp?`${r0(+lbp.sys)}/${num(lbp.dia)!=null?r0(+lbp.dia):'–'}<small> mmHg</small>`:'–'}</div><div class="d">${when(lbp)}</div></div>
+      <div class="tile"><div class="k">${L('Berat','Weight')}</div><div class="v">${lv('weight','kg',1)}</div><div class="d">${when(last('weight'))}</div></div>
+      <div class="tile"><div class="k">${L('Cecair','Fluids')}</div><div class="v">${io.fluid}<small> / ${tgt} ml</small></div><div class="bar"><i style="width:${Math.min(100,io.fluid/tgt*100)}%"></i></div></div>
+      <div class="tile"><div class="k">${L('Makanan dihabiskan','Food eaten')}</div><div class="v">${io.food==null?'–':r0(io.food)+'<small>%</small>'}</div><div class="d">${io.nMakan} ${L('kali makan','meals')}</div></div>
+      <div class="tile"><div class="k">${L('Kencing / Berak','Urine / Stool')}</div><div class="v">${io.nUrine}<small>×</small> · ${io.nBM}<small>×</small></div><div class="d">${io.diarrhea?io.diarrhea+L(' kali cair',' loose'):L('tiada cirit','no diarrhoea')}</div></div>
+    </div>
+  </div>
+  <div class="card"><h3>${L('Rekod hari ini','Today’s records')}</h3>${recList(a.recs)}</div>
+  <p class="disc">${L('Aplikasi ini alat bantu merekod sahaja dan bukan pengganti nasihat doktor. Dalam kecemasan, hubungi 999 atau talian onkologi anda. Data disimpan dalam peranti ini sahaja.','This app is a record-keeping aid only and does not replace medical advice. In an emergency, call 999 or your oncology hotline. Data is stored on this device only.')}</p>`;
+},
+vital(){
+  const rs=DB.records.filter(r=>r.type==='vital').sort((a,b)=>b.ts-a.ts).slice(0,10);
+  return `<h2>${L('Tanda Vital','Vital Signs')}</h2>
+  <form id="fVital" class="card" autocomplete="off">
+    <label>${L('Tarikh & masa','Date & time')}<input type="datetime-local" name="ts" value="${localInput()}" required></label>
+    <div class="grid2">
+      <label>${L('Nadi','Pulse')} (BPM)<input name="bpm" type="number" inputmode="numeric" min="20" max="250" placeholder="${L('normal','normal')} 60–100"></label>
+      <label>${L('Oksigen','Oxygen')} SpO₂ (%)<input name="spo2" type="number" inputmode="numeric" min="50" max="100" placeholder="${L('normal','normal')} 95–100"></label>
+      <label>${L('Sistolik','Systolic')} (mmHg)<input name="sys" type="number" inputmode="numeric" min="50" max="260" placeholder="${L('cth.','e.g.')} 120"></label>
+      <label>${L('Diastolik','Diastolic')} (mmHg)<input name="dia" type="number" inputmode="numeric" min="30" max="160" placeholder="${L('cth.','e.g.')} 80"></label>
+      <label>${L('Suhu badan','Body temperature')} (°C)<input name="temp" type="number" inputmode="decimal" step="0.1" min="30" max="45" placeholder="${L('normal','normal')} 36.1–37.4"></label>
+      <label>${L('Berat','Weight')} (kg)<input name="weight" type="number" inputmode="decimal" step="0.1" min="10" max="300" placeholder="${latestWeight()??L('cth. 60.5','e.g. 60.5')}"></label>
+      <label>${L('Tahap letih','Fatigue level')} (0–10)<input name="letih" type="number" inputmode="numeric" min="0" max="10" placeholder="0 = ${L('tiada','none')}"></label>
+      <label>${L('Skor sakit','Pain score')} (0–10)<input name="sakit" type="number" inputmode="numeric" min="0" max="10" placeholder="0 = ${L('tiada','none')}"></label>
+    </div>
+    <fieldset><legend>${L('Simptom (pilih jika ada)','Symptoms (select any)')}</legend><div class="chips">${SYM.map(s=>`<label class="chip"><input type="checkbox" name="sym" value="${s[0]}"><span>${esc(lab(s))}</span></label>`).join('')}</div></fieldset>
+    <label>${L('Nota','Notes')}<textarea name="nota" placeholder="${L('cth. selepas makan ubat, rasa pening sedikit','e.g. after medication, slightly dizzy')}"></textarea></label>
+    <button class="btn pri">${L('Simpan rekod vital','Save vital signs')}</button>
+  </form>
+  <div class="card"><h3>${L('Rekod vital terkini','Recent vital signs')}</h3>${recList(rs,true)}</div>
+  <div class="card small muted"><b>${L('Panduan ukuran:','Measuring tips:')}</b> ${L('ukur suhu sekurang-kurangnya 2 kali sehari semasa kemoterapi (pagi & petang) dan bila-bila masa rasa tidak sihat. Ukur tekanan darah selepas duduk rehat 5 minit. Timbang berat pada waktu yang sama setiap pagi, selepas ke tandas.','check temperature at least twice daily during chemotherapy (morning & evening) and whenever feeling unwell. Measure blood pressure after 5 minutes of seated rest. Weigh at the same time each morning, after using the toilet.')}</div>`;
+},
+harian(){
+  const t=S.io,r=getRange('hari',Date.now()),today=DB.records.filter(x=>x.ts>=r.s&&x.ts<r.e&&x.type!=='vital');
+  const F={
+    makan:`<fieldset><legend>${L('Waktu makan','Meal')}</legend>${chipsRadio('waktu',MEAL,guessMeal())}</fieldset>
+      <label>${L('Apa yang dimakan','What was eaten')}<input name="makanan" placeholder="${L('cth. bubur ayam, telur rebus','e.g. chicken porridge, boiled egg')}"></label>
+      <fieldset><legend>${L('Berapa banyak dihabiskan','How much was eaten')}</legend>${chipsRadio('porsi',PORSI,100)}</fieldset>
+      <fieldset><legend>${L('Selera makan','Appetite')}</legend>${chipsRadio('selera',SELERA,'baik')}</fieldset>`,
+    minum:`<label>${L('Jenis minuman','Drink type')}<select name="jenis">${DRINK.map(j=>`<option value="${j[0]}">${esc(lab(j))}</option>`).join('')}</select></label>
+      <label>${L('Isipadu (ml)','Volume (ml)')}<input name="ml" type="number" inputmode="numeric" min="10" max="3000" value="250" required></label>
+      <div class="row" style="margin:-4px 0 10px">${[100,150,200,250,350,500].map(v=>`<button type="button" class="btn sm" data-ml="${v}">${v}</button>`).join('')}</div>
+      <p class="small muted" style="margin-top:0">${L('Rujukan: 1 cawan ≈ 200–250 ml · 1 botol kecil ≈ 500 ml · 1 mangkuk sup ≈ 250 ml','Guide: 1 cup ≈ 200–250 ml · 1 small bottle ≈ 500 ml · 1 bowl of soup ≈ 250 ml')}</p>`,
+    kencing:`<fieldset><legend>${L('Warna air kencing','Urine colour')}</legend>${chipsRadio('warna',URINE,'kuningmuda')}</fieldset>
+      <label>${L('Anggaran isipadu (ml, pilihan)','Estimated volume (ml, optional)')}<input name="ml" type="number" inputmode="numeric" min="10" max="2000" placeholder="${L('jika diukur','if measured')}"></label>
+      <label class="chip" style="margin-bottom:12px"><input type="checkbox" name="sakit" value="1"><span>${L('Pedih / sakit semasa kencing','Pain / burning when passing urine')}</span></label>`,
+    berak:`<fieldset class="list-radio"><legend>${L('Bentuk najis (Skala Bristol)','Stool form (Bristol Scale)')}</legend>${chipsRadio('bristol',BRISTOL.map(b=>[b[0],b[0]+' – '+b[1],b[0]+' – '+b[2]]),4)}</fieldset>
+      <fieldset><legend>${L('Warna','Colour')}</legend>${chipsRadio('warna',STOOL,'coklat')}</fieldset>
+      <label class="chip" style="margin-bottom:12px"><input type="checkbox" name="sakit" value="1"><span>${L('Sakit / perlu meneran kuat','Pain / heavy straining')}</span></label>`
+  };
+  const d=dayIO(r.s);
+  return `<h2>${L('Pengambilan & Penyingkiran','Intake & Output')}</h2>
+  <div class="seg">${['makan','minum','kencing','berak'].map(k=>`<button data-io="${k}" class="${k===t?'on':''}">${TYPES[k][0]} ${tName(k)}</button>`).join('')}</div>
+  <form id="fIO" class="card" autocomplete="off">
+    <label>${L('Tarikh & masa','Date & time')}<input type="datetime-local" name="ts" value="${localInput()}" required></label>
+    ${F[t]}
+    <label>${L('Nota','Notes')}<textarea name="nota" placeholder="${L('pilihan','optional')}"></textarea></label>
+    <button class="btn pri">${L('Simpan rekod','Save')} ${tName(t).toLowerCase()}</button>
+  </form>
+  <div class="card"><h3>${L('Hari ini','Today')}</h3>
+    <div class="tiles" style="margin-bottom:8px">
+      <div class="tile"><div class="k">${L('Cecair','Fluids')}</div><div class="v">${d.fluid}<small> ml</small></div></div>
+      <div class="tile"><div class="k">${tName('makan')}</div><div class="v">${d.nMakan}<small>×</small></div><div class="d">${d.food==null?'':r0(d.food)+L('% dihabiskan','% eaten')}</div></div>
+      <div class="tile"><div class="k">${tName('kencing')}</div><div class="v">${d.nUrine}<small>×</small></div></div>
+      <div class="tile"><div class="k">${tName('berak')}</div><div class="v">${d.nBM}<small>×</small></div></div>
+    </div>${recList(today)}</div>`;
+},
+ringkasan(){
+  const r=getRange(S.mode,S.anchor),a=analyze(r),c=conclusion(a,S.mode),st=a.st,io=a.io,isFuture=r.e>Date.now();
+  const s=(k,label,dec)=>{const x=st[k],f=dec?r1:r0;return x.n?`<tr><td>${label}</td><td class="n">${f(x.avg)}</td><td class="n">${f(x.min)}–${f(x.max)}</td><td class="n">${x.n}</td></tr>`:''};
+  const W=a.V.filter(x=>num(x.weight)!=null);
+  const fluidBars=S.mode==='hari'?'':chart({title:L('Jumlah cecair sehari (ml)','Daily fluid total (ml)'),r,mode:S.mode,bars:true,target:a.target,series:[{name:'',color:'var(--s1)',pts:a.days.filter(d=>d.nMinum).map(d=>({x:d.t+DAY/2,y:d.fluid,tip:`${fmtDate(d.t)} · ${d.fluid} ml`}))}]});
+  const symList=Object.entries(a.sym).sort((x,y)=>y[1]-x[1]);
+  const lv=LVL[c.lvl][SET.lang==='en'?1:0];
+  return `<h2>${L('Rumusan','Summary')}</h2>
+  <div class="seg">${[['hari','Hari','Day'],['minggu','Minggu','Week'],['bulan','Bulan','Month']].map(([k,ms,en])=>`<button data-mode="${k}" class="${k===S.mode?'on':''}">${L(ms,en)}</button>`).join('')}</div>
+  <div class="navd"><button data-nav="-1" aria-label="${L('Sebelum','Previous')}">‹</button><b>${rangeLabel(S.mode,r)}</b><button data-nav="1" aria-label="${L('Seterusnya','Next')}" ${isFuture?'disabled style="opacity:.35"':''}>›</button></div>
+  <div class="card"><h3>${L('Kesimpulan','Conclusion')} <span class="tag ${c.lvl}">${lv}</span></h3><p style="margin:0">${esc(c.text)}</p>${c.lvl==='kritikal'?`<div class="row" style="margin-top:10px">${callBtn()}</div>`:''}</div>
+  ${a.recs.length?`
+  <div class="card"><h3>${L('Cadangan','Recommendations')}</h3>${a.items.map(alertHTML).join('')||`<p class="muted small">${L('Tiada cadangan khusus.','No specific recommendations.')}</p>`}</div>
+  <div class="card"><h3>${L('Tanda vital','Vital signs')}</h3>
+    ${st.bpm.n+st.spo2.n+st.sys.n+st.temp.n+st.weight.n?`<table><thead><tr><th>${L('Parameter','Parameter')}</th><th class="n">${L('Purata','Average')}</th><th class="n">${L('Julat','Range')}</th><th class="n">${L('Bil.','No.')}</th></tr></thead><tbody>
+    ${s('bpm',L('Nadi (BPM)','Pulse (BPM)'))}${s('spo2','SpO₂ (%)')}${s('sys',L('Sistolik (mmHg)','Systolic (mmHg)'))}${s('dia',L('Diastolik (mmHg)','Diastolic (mmHg)'))}${s('temp',L('Suhu (°C)','Temperature (°C)'),1)}${s('weight',L('Berat (kg)','Weight (kg)'),1)}${s('letih',L('Letih (0–10)','Fatigue (0–10)'),1)}${s('sakit',L('Sakit (0–10)','Pain (0–10)'),1)}
+    </tbody></table>${W.length>1?`<p class="small muted" style="margin:8px 0 0">${L('Perubahan berat dalam tempoh','Weight change in period')}: ${(+W.at(-1).weight-+W[0].weight)>=0?'+':''}${r1(+W.at(-1).weight-+W[0].weight)} kg${bmi(+W.at(-1).weight)?` · ${L('BMI terkini','Latest BMI')} ${r1(bmi(+W.at(-1).weight))}`:''}</p>`:''}`:`<p class="muted small">${L('Tiada rekod vital.','No vital records.')}</p>`}
+  </div>
+  <div class="card"><h3>${L('Pengambilan & penyingkiran','Intake & output')}</h3>
+    <div class="tiles">
+      <div class="tile"><div class="k">${S.mode==='hari'?L('Cecair hari ini','Fluids this day'):L('Cecair purata/hari','Fluids avg/day')}</div><div class="v">${r0(io.fluidAvg)}<small> ml</small></div><div class="d">${L('sasaran','target')} ${a.target} ml</div></div>
+      <div class="tile"><div class="k">${L('Makanan dihabiskan','Food eaten')}</div><div class="v">${io.foodAvg==null?'–':r0(io.foodAvg)+'<small>%</small>'}</div><div class="d">${io.nMakan} ${L('kali makan','meals')}</div></div>
+      <div class="tile"><div class="k">${S.mode==='hari'?tName('kencing'):L('Kencing purata/hari','Urine avg/day')}</div><div class="v">${S.mode==='hari'?io.urineTotal:r1(io.urineAvg)}<small>×</small></div><div class="d">${L('normal 4–8 kali sehari','normal 4–8 times a day')}</div></div>
+      <div class="tile"><div class="k">${L('Buang air besar','Bowel movements')}</div><div class="v">${io.bmTotal}<small>×</small></div><div class="d">${io.diarrheaTotal} ${L('kali cair/lembik','loose')}</div></div>
+    </div>
+  </div>
+  ${symList.length?`<div class="card"><h3>${L('Simptom dilaporkan','Reported symptoms')}</h3><table><tbody>${symList.map(([k,v])=>`<tr><td>${esc(labOf(SYM,k))}</td><td class="n">${v}×</td></tr>`).join('')}</tbody></table></div>`:''}
+  <h2 style="margin-top:20px">${L('Carta','Charts')}</h2><div class="charts">
+  ${chart({title:L('Suhu badan (°C)','Body temperature (°C)'),r,mode:S.mode,band:[36.1,37.4],pad:.5,series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'temp',S.mode,'°C',1)}]})}
+  ${chart({title:L('Oksigen SpO₂ (%)','Oxygen SpO₂ (%)'),r,mode:S.mode,band:[95,100],series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'spo2',S.mode,'%')}]})}
+  ${chart({title:L('Nadi (BPM)','Pulse (BPM)'),r,mode:S.mode,band:[60,100],series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'bpm',S.mode,'BPM')}]})}
+  ${chart({title:L('Tekanan darah (mmHg)','Blood pressure (mmHg)'),r,mode:S.mode,series:[{name:L('Sistolik','Systolic'),color:'var(--s1)',pts:vitalPts(a.V,'sys',S.mode,L('mmHg sistolik','mmHg systolic'))},{name:L('Diastolik','Diastolic'),color:'var(--s2)',pts:vitalPts(a.V,'dia',S.mode,L('mmHg diastolik','mmHg diastolic'))}]})}
+  ${chart({title:L('Berat badan (kg)','Body weight (kg)'),r,mode:S.mode,pad:1,series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'weight',S.mode,'kg',1)}]})}
+  ${fluidBars}</div>
+  <details class="card"><summary>${L('Senarai semua rekod','All records')} (${a.recs.length})</summary>${recList(a.recs,true)}</details>
+  `:''}
+  <div class="row noprint" style="margin:8px 0 4px"><button class="btn" id="btnCopy">📋 ${L('Salin laporan untuk doktor','Copy report for doctor')}</button>${navigator.share?`<button class="btn" id="btnShare">📤 ${L('Kongsi','Share')}</button>`:''}<button class="btn" onclick="window.print()">🖨 ${L('Cetak','Print')}</button></div>
+  <p class="disc">${L('Cadangan dijana secara automatik berdasarkan julat rujukan umum dan bukan diagnosis. Sentiasa ikut arahan pasukan onkologi anda.','Advice is generated automatically from general reference ranges and is not a diagnosis. Always follow your oncology team’s instructions.')}</p>`;
+},
+profil(){
+  const p=P(),lw=latestWeight(),a=age(),b=bmi(lw);
+  const field=([k,ms,en,t])=>{
+    const l=L(ms,en);
+    if(k==='sec')return `<div class="sec">${l}</div>`;
+    const v=esc(p[k]??'');
+    if(t==='select')return `<label>${l}<select name="${k}">${OPT[k].map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(p[k]??'')?'selected':''}>${esc(lab(o))}</option>`).join('')}</select></label>`;
+    if(t==='textarea')return `<label>${l}<textarea name="${k}">${v}</textarea></label>`;
+    return `<label>${l}<input name="${k}" type="${t}" value="${v}" ${t==='number'?'step="any" inputmode="decimal"':''}></label>`;
+  };
+  return `<h2>${L('Butiran Pesakit','Patient Details')}</h2>
+  <div class="card"><h3>${L('Tetapan','Settings')}</h3>
+    <div class="small muted" style="margin-bottom:6px">${L('Bahasa','Language')}</div>
+    <div class="seg"><button data-lang="ms" class="${SET.lang==='ms'?'on':''}">🇲🇾 Bahasa Melayu</button><button data-lang="en" class="${SET.lang==='en'?'on':''}">🇬🇧 English</button></div>
+    <div class="small muted" style="margin-bottom:6px">${L('Tema paparan','Appearance')}</div>
+    <div class="seg" style="margin-bottom:0">${['auto','light','dark'].map(t=>`<button data-theme="${t}" class="${SET.theme===t?'on':''}">${{auto:'🌓',light:'☀️',dark:'🌙'}[t]} ${themeName(t)}</button>`).join('')}</div>
+  </div>
+  ${pName()?`<div class="card"><h3>${esc(appTitle())}</h3><dl class="kv">
+    <dt>${L('Nama','Name')}</dt><dd>${esc(p.nama)}</dd>
+    ${a!=null?`<dt>${L('Umur','Age')}</dt><dd>${a} ${L('tahun','years')}${p.jantina?' · '+esc(labOf(OPT.jantina,p.jantina)):''}</dd>`:''}
+    ${p.jenis?`<dt>${L('Diagnosis','Diagnosis')}</dt><dd>${esc(labOf(OPT.jenis,p.jenis))}${p.subjenis?' ('+esc(p.subjenis)+')':''}</dd>`:''}
+    ${p.peringkat?`<dt>${L('Peringkat','Stage')}</dt><dd>${esc(p.peringkat)}${esc(p.simptomB||'')}</dd>`:''}
+    ${p.rejimen?`<dt>${L('Rejimen','Regimen')}</dt><dd>${esc(labOf(OPT.rejimen,p.rejimen))}${p.kitaran?` · ${L('kitaran','cycle')} ${esc(p.kitaran)}${p.jumKitaran?'/'+esc(p.jumKitaran):''}`:''}</dd>`:''}
+    ${lw!=null?`<dt>${L('Berat','Weight')}</dt><dd>${r1(lw)} kg${num(p.beratAsas)?` (${L('asas','baseline')} ${esc(p.beratAsas)} kg, ${lw<=+p.beratAsas?'−':'+'}${r1(Math.abs((+p.beratAsas-lw)/+p.beratAsas*100))}%)`:''}${b?` · BMI ${r1(b)}`:''}</dd>`:''}
+    ${p.alahan?`<dt>${L('Alahan','Allergies')}</dt><dd style="color:var(--crit);font-weight:650">${esc(p.alahan)}</dd>`:''}
+    ${p.hotline?`<dt>${L('Talian','Hotline')}</dt><dd><a href="tel:${esc(p.hotline)}">${esc(p.hotline)}</a></dd>`:''}
+    ${p.kecTel?`<dt>${L('Kecemasan','Emergency')}</dt><dd>${esc(p.kecNama||'')} ${p.kecHubungan?'('+esc(p.kecHubungan)+')':''} · <a href="tel:${esc(p.kecTel)}">${esc(p.kecTel)}</a></dd>`:''}
+  </dl></div>`:''}
+  <form id="fProfil" class="card" autocomplete="off">${PF.map(field).join('')}<button class="btn pri">${L('Simpan butiran pesakit','Save patient details')}</button></form>
+  <div class="card"><h3>${L('Data & sandaran','Data & backup')}</h3>
+    <p class="small muted" style="margin-top:0">${L(`Semua data disimpan dalam peranti ini sahaja (${DB.records.length} rekod). Buat sandaran secara berkala.`,`All data is stored on this device only (${DB.records.length} records). Back up regularly.`)}</p>
+    <div class="row"><button class="btn sm" id="btnExport">⬇️ ${L('Eksport sandaran (JSON)','Export backup (JSON)')}</button><button class="btn sm" id="btnCsv">⬇️ ${L('Eksport CSV','Export CSV')}</button><label class="btn sm" style="margin:0;color:var(--ink)">⬆️ ${L('Import','Import')}<input type="file" id="fileImport" accept="application/json,.json" hidden></label><button class="btn sm danger" id="btnWipe">${L('Padam semua data','Delete all data')}</button></div>
+  </div>`;
+}
+};
+function guessMeal(){const h=new Date().getHours();return h<10?'sarapan':h<15?'tghari':h<18?'petang':h<22?'malam':'snek'}
+
+/* ================= Pengikatan acara ================= */
+function readForm(f){const fd=new FormData(f),o={};for(const[k,v]of fd.entries()){if(k==='sym')continue;o[k]=typeof v==='string'?v.trim():v}return{o,fd}}
+const BIND={
+vital(){
+  $('#fVital').addEventListener('submit',e=>{e.preventDefault();const{o,fd}=readForm(e.target);
+    const rec={type:'vital',ts:new Date(o.ts).getTime(),sym:fd.getAll('sym'),nota:o.nota||''};
+    const K=['bpm','spo2','sys','dia','temp','weight','letih','sakit'];K.forEach(k=>{if(num(o[k])!=null)rec[k]=+o[k]});
+    if(K.every(k=>rec[k]==null)&&!rec.sym.length&&!rec.nota)return toast(L('Isi sekurang-kurangnya satu bacaan','Enter at least one reading'));
+    addRecord(rec);
+    const crit=[];if(rec.temp>=38)crit.push(`${L('Demam','Fever')} ${rec.temp}°C`);if(rec.spo2!=null&&rec.spo2<92)crit.push(`SpO₂ ${rec.spo2}%`);if(rec.bpm>=130)crit.push(`${L('Nadi','Pulse')} ${rec.bpm}`);if(rec.sys>=180||rec.dia>=110)crit.push(`${L('TD','BP')} ${rec.sys??'–'}/${rec.dia??'–'}`);if(rec.sym.includes('sesak'))crit.push(labOf(SYM,'sesak'));
+    render();if(crit.length)showCritical(crit);else toast(L('Rekod vital disimpan ✓','Vital signs saved ✓'));});
+},
+harian(){
+  const f=$('#fIO');
+  f.addEventListener('click',e=>{const b=e.target.closest('[data-ml]');if(b)f.ml.value=b.dataset.ml});
+  f.addEventListener('submit',e=>{e.preventDefault();const{o}=readForm(f),t=S.io;
+    const rec={type:t,ts:new Date(o.ts).getTime(),nota:o.nota||''};
+    if(t==='makan')Object.assign(rec,{waktu:o.waktu,makanan:o.makanan,porsi:+o.porsi,selera:o.selera});
+    if(t==='minum'){if(!(+o.ml>0))return toast(L('Masukkan isipadu','Enter a volume'));Object.assign(rec,{jenis:o.jenis,ml:+o.ml})}
+    if(t==='kencing')Object.assign(rec,{warna:o.warna,ml:num(o.ml),sakit:!!o.sakit});
+    if(t==='berak')Object.assign(rec,{bristol:+o.bristol,warna:o.warna,sakit:!!o.sakit});
+    addRecord(rec);render();
+    if(t==='kencing'&&o.warna==='merah')showCritical([labOf(URINE,'merah')],hasDoxo()&&chemoDay(rec.ts)!=null&&chemoDay(rec.ts)<=2);
+    else if(t==='berak'&&(o.warna==='hitam'||o.warna==='darah'))showCritical([labOf(STOOL,o.warna)]);
+    else toast(L('Rekod disimpan ✓','Saved ✓'));});
+},
+ringkasan(){
+  $('#btnCopy').onclick=async()=>{const t=reportText();try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}toast(L('Laporan disalin ✓','Report copied ✓'))};
+  const sh=$('#btnShare');if(sh)sh.onclick=()=>navigator.share({title:appTitle(),text:reportText()}).catch(()=>{});
+},
+profil(){
+  $('#fProfil').addEventListener('submit',e=>{e.preventDefault();const{o}=readForm(e.target);DB.profile=Object.assign(DB.profile,o);save();render();toast(L('Butiran pesakit disimpan ✓','Patient details saved ✓'))});
+  $('#btnExport').onclick=()=>download(`${fileBase()}-${dkey(Date.now())}.json`,JSON.stringify(DB,null,1),'application/json');
+  $('#btnCsv').onclick=()=>{const cols=['date','time','type','bpm','spo2','sys','dia','temp','weight','fatigue','pain','symptoms','meal','food','portion_pct','appetite','drink','ml','colour','bristol','pain_flag','notes'];
+    const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
+    const rows=[...DB.records].sort((a,b)=>a.ts-b.ts).map(r=>[dkey(r.ts),fmtTime(r.ts),tName(r.type),r.bpm,r.spo2,r.sys,r.dia,r.temp,r.weight,r.letih,r.sakit,(r.sym||[]).map(s=>labOf(SYM,s)).join('; '),r.waktu&&labOf(MEAL,r.waktu),r.makanan,r.porsi,r.selera&&labOf(SELERA,r.selera),r.jenis&&labOf(DRINK,r.jenis),r.ml,r.type==='kencing'?labOf(URINE,r.warna):r.type==='berak'?labOf(STOOL,r.warna):'',r.bristol,(r.type==='kencing'||r.type==='berak')&&r.sakit?'✓':'',r.nota].map(q).join(','));
+    download(`${fileBase()}-${dkey(Date.now())}.csv`,'﻿'+cols.join(',')+'\n'+rows.join('\n'),'text/csv')};
+  $('#fileImport').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.records))throw 0;
+    if(confirm(L(`Import ${d.records.length} rekod? Data sedia ada akan digantikan.`,`Import ${d.records.length} records? Existing data will be replaced.`))){DB={profile:d.profile||{},records:d.records};migrate();save();render();toast(L('Data diimport ✓','Data imported ✓'))}}).catch(()=>toast(L('Fail tidak sah','Invalid file')))};
+  $('#btnWipe').onclick=()=>{if(confirm(L('Padam SEMUA rekod dan butiran pesakit? Tindakan ini tidak boleh dibatalkan. Eksport sandaran dahulu jika perlu.','Delete ALL records and patient details? This cannot be undone. Export a backup first if needed.'))){DB={profile:{},records:[]};save();render();toast(L('Semua data dipadam','All data deleted'))}};
+}
+};
+const fileBase=()=>('rekod-kesihatan-'+(firstName()||'limfoma')).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
+function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function showCritical(list,doxo){
+  const d=$('#dlg');
+  d.innerHTML=doxo?`<h3>ℹ️ ${L('Air kencing merah','Red urine')}</h3><p>${L('Ini biasa berlaku 1–2 hari selepas doksorubisin. Hubungi hospital jika berterusan lebih 48 jam atau ada pedih kencing / demam.','This is common 1–2 days after doxorubicin. Contact the hospital if it lasts more than 48 hours or there is burning / fever.')}</p><button class="btn pri" id="dlgOk">${L('Faham','OK')}</button>`
+  :`<h3 style="color:var(--crit)">⚠️ ${L('Tanda bahaya dikesan','Danger sign detected')}</h3><p><b>${list.map(esc).join(', ')}</b></p><p>${L('Hubungi wad / talian onkologi 24 jam atau pergi ke Jabatan Kecemasan dengan segera. Bagi pesakit kemoterapi, demam ≥38°C ialah kecemasan perubatan.','Call the ward / 24-hour oncology hotline or go to the Emergency Department immediately. For chemotherapy patients, fever ≥38°C is a medical emergency.')}</p><div class="row" style="margin-bottom:10px">${callBtn()}</div><button class="btn" style="width:100%" id="dlgOk">${L('Tutup','Close')}</button>`;
+  d.showModal();$('#dlgOk').onclick=()=>d.close();
+}
+function reportText(){
+  const p=P(),r=getRange(S.mode,S.anchor),a=analyze(r),c=conclusion(a,S.mode),st=a.st,io=a.io,O=[];
+  const line=(l,k,dec)=>{const x=st[k],f=dec?r1:r0;if(x.n)O.push(`- ${l}: ${L('purata','average')} ${f(x.avg)} (${L('julat','range')} ${f(x.min)}–${f(x.max)}, ${x.n} ${L('bacaan','readings')})`)};
+  O.push(`${appTitle().toUpperCase()}`);
+  if(pName())O.push(p.nama);
+  const id=[age()!=null?age()+L(' thn',' yrs'):'',labOf(OPT.jantina,p.jantina),p.ic?L('KP/MRN ','IC/MRN ')+p.ic:''].filter(Boolean).join(', ');if(id)O.push(id);
+  if(p.jenis)O.push(`${L('Diagnosis','Diagnosis')}: ${labOf(OPT.jenis,p.jenis)}${p.peringkat?', '+stageTxt():''}`);
+  if(p.rejimen)O.push(`${L('Rawatan','Treatment')}: ${labOf(OPT.rejimen,p.rejimen)}${p.kitaran?`, ${L('kitaran','cycle')} ${p.kitaran}${p.jumKitaran?'/'+p.jumKitaran:''}`:''}${p.kemoAkhir?`, ${L('kemo terakhir','last chemo')} ${fmtDate(dateMs(p.kemoAkhir))}`:''}`);
+  if(p.alahan)O.push(`${L('Alahan','Allergies')}: ${p.alahan}`);
+  O.push(`${L('Tempoh','Period')}: ${rangeLabel(S.mode,r)}`,'',L('TANDA VITAL','VITAL SIGNS'));
+  line(L('Nadi (BPM)','Pulse (BPM)'),'bpm');line('SpO₂ (%)','spo2');line(L('Sistolik (mmHg)','Systolic (mmHg)'),'sys');line(L('Diastolik (mmHg)','Diastolic (mmHg)'),'dia');line(L('Suhu (°C)','Temperature (°C)'),'temp',1);line(L('Berat (kg)','Weight (kg)'),'weight',1);line(L('Letih (0–10)','Fatigue (0–10)'),'letih',1);line(L('Sakit (0–10)','Pain (0–10)'),'sakit',1);
+  O.push('',L('PENGAMBILAN & PENYINGKIRAN','INTAKE & OUTPUT'),`- ${L('Cecair','Fluids')}: ${r0(io.fluidAvg)} ml/${L('hari','day')}`,`- ${L('Makanan dihabiskan','Food eaten')}: ${io.foodAvg==null?'–':r0(io.foodAvg)+'%'} (${io.nMakan} ${L('kali','meals')})`,`- ${tName('kencing')}: ${io.urineTotal}×${S.mode!=='hari'?` (${L('purata','avg')} ${r1(io.urineAvg)}/${L('hari','day')})`:''}`,`- ${L('Buang air besar','Bowel movements')}: ${io.bmTotal}× (${io.diarrheaTotal} ${L('cair/lembik','loose')})`);
+  const sy=Object.entries(a.sym);if(sy.length)O.push('',L('SIMPTOM','SYMPTOMS')+': '+sy.map(([k,v])=>`${labOf(SYM,k)} (${v})`).join(', '));
+  O.push('',L('KESIMPULAN','CONCLUSION')+': '+c.text,'',L('CADANGAN','RECOMMENDATIONS')+':');a.items.forEach(i=>O.push(`- [${LVL[i.lvl][SET.lang==='en'?1:0]}] ${i.title}: ${i.text}`));
+  O.push('',`${L('Dijana pada','Generated on')} ${fmtDate(Date.now())} ${fmtTime(Date.now())}.`);
+  return O.join('\n');
+}
+
+/* Acara global (delegasi) */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-go]');if(!t)return;
+  if(t.id==='langBtn')return setLang(SET.lang==='en'?'ms':'en');
+  if(t.id==='themeBtn'){const n={auto:'light',light:'dark',dark:'auto'}[SET.theme];setTheme(n);return toast(L('Tema: ','Theme: ')+themeName(n))}
+  if(t.dataset.lang)return setLang(t.dataset.lang);
+  if(t.dataset.theme)return setTheme(t.dataset.theme);
+  if(t.dataset.tab)return go(t.dataset.tab);
+  if(t.dataset.go)return go(t.dataset.go,t.dataset.mode?{mode:t.dataset.mode,anchor:Date.now()}:{});
+  if(t.dataset.add){const k=t.dataset.add;return k==='vital'?go('vital'):go('harian',{io:k})}
+  if(t.dataset.io){S.io=t.dataset.io;return render()}
+  if(t.dataset.mode&&S.tab==='ringkasan'){S.mode=t.dataset.mode;return render()}
+  if(t.dataset.nav){const n=+t.dataset.nav;S.anchor=S.mode==='hari'?addDays(S.anchor,n):S.mode==='minggu'?addDays(S.anchor,7*n):(()=>{const d=new Date(S.anchor);return new Date(d.getFullYear(),d.getMonth()+n,1).getTime()})();
+    if(S.anchor>Date.now())S.anchor=Date.now();return render()}
+  if(t.dataset.water){addRecord({type:'minum',ts:Date.now(),jenis:'air',ml:+t.dataset.water,nota:''});render();return toast(`+${t.dataset.water} ml ✓`)}
+  if(t.dataset.pee){addRecord({type:'kencing',ts:Date.now(),warna:'kuningmuda',ml:null,sakit:false,nota:''});render();return toast(L('Kencing direkod ✓','Urine logged ✓'))}
+  if(t.dataset.del){if(confirm(L('Padam rekod ini?','Delete this record?'))){DB.records=DB.records.filter(r=>r.id!==t.dataset.del);save();render();toast(L('Rekod dipadam','Record deleted'))}}
+});
+
+/* PWA */
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;const b=$('#installBtn');b.hidden=false;b.title=L('Pasang app','Install app')});
+$('#installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('#installBtn').hidden=true};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+
+applyTheme();
+go(location.hash.slice(1) in VIEWS?location.hash.slice(1):'utama');
+</script>
+</body>
+</html>
