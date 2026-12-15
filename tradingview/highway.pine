@@ -1,0 +1,75 @@
+//@version=6
+indicator("Highway Bands", shorttitle = "Highway", overlay = true, max_labels_count = 500, max_bars_back = 500)
+
+// ───── Input ─────
+src      = input.source(close, "Source")
+bw       = input.float(8.0, "Kelancaran (bandwidth)", minval = 1.0, step = 0.5)
+lookback = input.int(60, "Lookback kernel", minval = 10, maxval = 499)
+devLen   = input.int(100, "Panjang ATR (lebar band)", minval = 10)
+mInner   = input.float(1.5, "Pengganda band dalam", step = 0.1)
+mOuter   = input.float(3.0, "Pengganda band luar", step = 0.1)
+pivR     = input.int(3, "Bar pengesahan Extreme", minval = 1)
+showLbl  = input.bool(true, "Tunjuk label H/L Extreme")
+
+colUp    = input.color(color.new(#f23645, 70), "Zon atas (jual)")
+colDn    = input.color(color.new(#00bcd4, 60), "Zon bawah (beli)")
+colLine  = input.color(#1b2a3a, "Warna garisan")
+colEdge  = input.color(#1e8c3a, "Warna garisan luar")
+
+// ───── Garisan tengah: Gaussian kernel regression (tidak repaint) ─────
+gauss(float x, float h) => math.exp(-(x * x) / (2.0 * h * h))
+
+float sumW = 0.0
+float sumX = 0.0
+for i = 0 to lookback - 1
+    w = gauss(i, bw)
+    sumW += w
+    sumX += src[i] * w
+mid = sumX / sumW
+
+// ───── Lebar band ─────
+dev = ta.rma(ta.tr(true), devLen)
+
+upInner = mid + dev * mInner
+upOuter = mid + dev * mOuter
+loInner = mid - dev * mInner
+loOuter = mid - dev * mOuter
+
+// ───── Plot & fill ─────
+pUpO = plot(upOuter, "Atas Luar",  colEdge, 2)
+pUpI = plot(upInner, "Atas Dalam", colLine, 2)
+pLoI = plot(loInner, "Bawah Dalam", colLine, 2)
+pLoO = plot(loOuter, "Bawah Luar", colEdge, 2)
+fill(pUpO, pUpI, colUp, "Isi Zon Atas")
+fill(pLoI, pLoO, colDn, "Isi Zon Bawah")
+
+// ───── H / L Extreme ─────
+ph = ta.pivothigh(high, pivR, pivR)
+pl = ta.pivotlow(low, pivR, pivR)
+
+var bool armH = true
+var bool armL = true
+if close < mid
+    armH := true
+if close > mid
+    armL := true
+
+hExt = not na(ph) and armH and ph >= upInner[pivR]
+lExt = not na(pl) and armL and pl <= loInner[pivR]
+
+if hExt
+    armH := false
+    if showLbl
+        label.new(bar_index - pivR, ph, "H Extreme", style = label.style_label_down,
+                  color = color.new(#e8442e, 0), textcolor = color.white, size = size.small)
+if lExt
+    armL := false
+    if showLbl
+        label.new(bar_index - pivR, pl, "L Extreme", style = label.style_label_up,
+                  color = color.new(#22b14c, 0), textcolor = color.white, size = size.small)
+
+// ───── Alert ─────
+alertcondition(hExt, "H Extreme", "Highway: H Extreme disahkan (zon jual)")
+alertcondition(lExt, "L Extreme", "Highway: L Extreme disahkan (zon beli)")
+alertcondition(ta.crossover(high, upInner), "Masuk Zon Atas", "Highway: harga masuk zon atas")
+alertcondition(ta.crossunder(low, loInner), "Masuk Zon Bawah", "Highway: harga masuk zon bawah")
