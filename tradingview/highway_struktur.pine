@@ -44,7 +44,7 @@ rsiLen    = input.int(14, "Panjang RSI", minval = 2, group = g6)
 
 g7 = "Preset Aset & Penapis Gold"
 preset   = input.string("Auto", "Preset", options = ["Auto", "Gold (XAUUSD)", "Custom"], group = g7,
-                        tooltip = "Auto: tetapan gold dipakai bila simbol XAU/GOLD. Custom: guna tetapan manual di atas.")
+                         tooltip = "Auto: tetapan gold dipakai bila simbol XAU/GOLD. Custom: guna tetapan manual di atas.")
 useSess  = input.bool(true, "Entry hanya waktu sesi aktif", group = g7)
 sessStr  = input.session("1500-0100", "Sesi dibenarkan (waktu Malaysia)", group = g7,
                          tooltip = "Asal: London + New York (15:00 - 01:00 MYT). Gold paling aktif waktu ini.")
