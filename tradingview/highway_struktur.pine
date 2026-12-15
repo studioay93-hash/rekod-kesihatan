@@ -67,6 +67,18 @@ rsiOS    = isGold ? 30   : 35
 rsiOB    = isGold ? 70   : 65
 minSL    = isGold ? math.max(minSLIn, 2.0) : minSLIn
 
+g8 = "Jadual Multi-Timeframe (MTF)"
+showMTF  = input.bool(true, "Tunjuk jadual trend semua timeframe", group = g8)
+mtfPosIn = input.string("Bottom Right", "Kedudukan jadual MTF",
+                         options = ["Bottom Right", "Bottom Left", "Top Left", "Middle Right", "Middle Left"], group = g8)
+tf1 = input.timeframe("1",   "TF 1", group = g8, inline = "tfa")
+tf2 = input.timeframe("5",   "TF 2", group = g8, inline = "tfa")
+tf3 = input.timeframe("15",  "TF 3", group = g8, inline = "tfb")
+tf4 = input.timeframe("30",  "TF 4", group = g8, inline = "tfb")
+tf5 = input.timeframe("60",  "TF 5", group = g8, inline = "tfc")
+tf6 = input.timeframe("240", "TF 6", group = g8, inline = "tfc")
+tf7 = input.timeframe("D",   "TF 7", group = g8, inline = "tfd")
+
 fmt(float x) => str.tostring(x, format.mintick)
 
 // ═════════ HIGHWAY ═════════
@@ -438,7 +450,110 @@ if barstate.islast and showTbl
     table.cell(tb, 1, 14, not sessOK ? "Luar sesi - jangan entry" : spike or spike[1] ? "Lilin spike - tunggu" : "OK",
                text_color = filtOK ? color.lime : color.orange, text_size = size.small)
 
+
+// ═════════ JADUAL MULTI-TIMEFRAME ═════════
+// Setiap TF: Struktur (BOS terakhir) + Arah garisan Highway + Harga atas/bawah garisan tengah.
+// Undi 3 faktor: >= +2 = BUY, <= -2 = SELL, selain itu NEUTRAL.
+mtfCalc() =>
+    float sw = 0.0
+    float sx = 0.0
+    for i = 0 to lookback - 1
+        float wt = gauss(i, bw)
+        sw += wt
+        sx += close[i] * wt
+    float m = sx / sw
+    float d = ta.rma(ta.tr(true), devLen)
+    float hp = ta.pivothigh(high, msLen, msLen)
+    float lp = ta.pivotlow(low, msLen, msLen)
+    var float lastH = na
+    var float lastL = na
+    var int tr = 0
+    if not na(hp)
+        lastH := hp
+    if not na(lp)
+        lastL := lp
+    if not na(lastH) and close > lastH
+        tr := 1
+        lastH := na
+    if not na(lastL) and close < lastL
+        tr := -1
+        lastL := na
+    int sl_ = m > m[3] ? 1 : m < m[3] ? -1 : 0
+    int ps = close > m ? 1 : close < m ? -1 : 0
+    int zn = close > m + d * mInner ? 1 : close < m - d * mInner ? -1 : 0
+    [tr, sl_, ps, zn]
+
+verdict(int a, int b, int c) =>
+    int v = nz(a) + nz(b) + nz(c)
+    v >= 2 ? 1 : v <= -2 ? -1 : 0
+
+tfName(string tf) =>
+    float n = str.tonumber(tf)
+    na(n) ? (tf == "D" or tf == "1D" ? "D1" : tf == "W" or tf == "1W" ? "W1" : tf == "M" or tf == "1M" ? "MN" : tf) :
+         n >= 60 ? "H" + str.tostring(n / 60) : "M" + tf
+
+[a1, b1, c1, z1] = request.security(syminfo.tickerid, tf1, mtfCalc())
+[a2, b2, c2, z2] = request.security(syminfo.tickerid, tf2, mtfCalc())
+[a3, b3, c3, z3] = request.security(syminfo.tickerid, tf3, mtfCalc())
+[a4, b4, c4, z4] = request.security(syminfo.tickerid, tf4, mtfCalc())
+[a5, b5, c5, z5] = request.security(syminfo.tickerid, tf5, mtfCalc())
+[a6, b6, c6, z6] = request.security(syminfo.tickerid, tf6, mtfCalc())
+[a7, b7, c7, z7] = request.security(syminfo.tickerid, tf7, mtfCalc())
+
+v1 = verdict(a1, b1, c1)
+v2 = verdict(a2, b2, c2)
+v3 = verdict(a3, b3, c3)
+v4 = verdict(a4, b4, c4)
+v5 = verdict(a5, b5, c5)
+v6 = verdict(a6, b6, c6)
+v7 = verdict(a7, b7, c7)
+
+int nBuy  = (v1 == 1 ? 1 : 0) + (v2 == 1 ? 1 : 0) + (v3 == 1 ? 1 : 0) + (v4 == 1 ? 1 : 0) +
+             (v5 == 1 ? 1 : 0) + (v6 == 1 ? 1 : 0) + (v7 == 1 ? 1 : 0)
+int nSell = (v1 == -1 ? 1 : 0) + (v2 == -1 ? 1 : 0) + (v3 == -1 ? 1 : 0) + (v4 == -1 ? 1 : 0) +
+             (v5 == -1 ? 1 : 0) + (v6 == -1 ? 1 : 0) + (v7 == -1 ? 1 : 0)
+int nNeu  = 7 - nBuy - nSell
+
+mtfRow(table t, int r, string tf, int tr, int sl_, int zn, int v) =>
+    table.cell(t, 0, r, tfName(tf), text_color = color.white, text_size = size.small)
+    table.cell(t, 1, r, tr == 1 ? "Bullish" : tr == -1 ? "Bearish" : "-", text_size = size.small,
+               text_color = tr == 1 ? color.lime : tr == -1 ? color.red : color.silver)
+    table.cell(t, 2, r, sl_ == 1 ? "▲ Naik" : sl_ == -1 ? "▼ Turun" : "► Rata", text_size = size.small,
+               text_color = sl_ == 1 ? color.lime : sl_ == -1 ? color.red : color.silver)
+    table.cell(t, 3, r, zn == 1 ? "Zon Jual" : zn == -1 ? "Zon Beli" : "Tengah", text_size = size.small,
+               text_color = zn == 1 ? #f23645 : zn == -1 ? #00bcd4 : color.silver)
+    table.cell(t, 4, r, v == 1 ? "BUY" : v == -1 ? "SELL" : "NEUTRAL", text_color = color.white, text_size = size.small,
+               bgcolor = v == 1 ? #089981 : v == -1 ? #f23645 : color.new(color.gray, 40))
+
+mtfPos = mtfPosIn == "Bottom Left" ? position.bottom_left : mtfPosIn == "Top Left" ? position.top_left :
+         mtfPosIn == "Middle Right" ? position.middle_right : mtfPosIn == "Middle Left" ? position.middle_left :
+         position.bottom_right
+
+var table mt = table.new(mtfPos, 5, 9, bgcolor = color.new(#131722, 10),
+                         border_color = color.new(color.gray, 70), border_width = 1)
+if barstate.islast and showMTF
+    table.cell(mt, 0, 0, "TF", text_color = color.silver, text_size = size.small)
+    table.cell(mt, 1, 0, "Struktur", text_color = color.silver, text_size = size.small)
+    table.cell(mt, 2, 0, "Highway", text_color = color.silver, text_size = size.small)
+    table.cell(mt, 3, 0, "Zon", text_color = color.silver, text_size = size.small)
+    table.cell(mt, 4, 0, "Trend", text_color = color.silver, text_size = size.small)
+    mtfRow(mt, 1, tf1, a1, b1, z1, v1)
+    mtfRow(mt, 2, tf2, a2, b2, z2, v2)
+    mtfRow(mt, 3, tf3, a3, b3, z3, v3)
+    mtfRow(mt, 4, tf4, a4, b4, z4, v4)
+    mtfRow(mt, 5, tf5, a5, b5, z5, v5)
+    mtfRow(mt, 6, tf6, a6, b6, z6, v6)
+    mtfRow(mt, 7, tf7, a7, b7, z7, v7)
+    string ov = nBuy >= 5 ? "KUAT BUY" : nSell >= 5 ? "KUAT SELL" : nBuy > nSell ? "Condong BUY" :
+                 nSell > nBuy ? "Condong SELL" : "Bercampur - elak"
+    table.cell(mt, 0, 8, ov + "  (BUY " + str.tostring(nBuy) + " | SELL " + str.tostring(nSell) + " | NEU " +
+               str.tostring(nNeu) + ")", text_color = color.white, text_size = size.small,
+               bgcolor = nBuy > nSell ? color.new(#089981, 30) : nSell > nBuy ? color.new(#f23645, 30) : color.new(color.gray, 50))
+    table.merge_cells(mt, 0, 8, 4, 8)
+
 // ═════════ ALERT ═════════
+alertcondition(nBuy >= 5 and nBuy[1] < 5, "MTF KUAT BUY", "Highway: 5+ timeframe searah BUY")
+alertcondition(nSell >= 5 and nSell[1] < 5, "MTF KUAT SELL", "Highway: 5+ timeframe searah SELL")
 // Untuk mesej dengan peratus: Create Alert -> pilih "Any alert() function call"
 if buyOK
     alert("Highway+ " + syminfo.ticker + " BUY " + str.tostring(buyPct) + "% | Entry " + fmt(close) +
