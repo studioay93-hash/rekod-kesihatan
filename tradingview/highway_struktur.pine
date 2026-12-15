@@ -228,7 +228,7 @@ if barstate.islast and showProj
 // ═════════ JADUAL ═════════
 pct(int w, int l) =>
     int t = w + l
-    t > 0 ? str.tostring(w / t * 100, "#.0") + "% (" + str.tostring(w) + "/" + str.tostring(t) + ")" : "tiada data"
+    t > 0 ? str.tostring(float(w) / t * 100, "#.0") + "% (" + str.tostring(w) + "/" + str.tostring(t) + ")" : "tiada data"
 
 zoneTxt = close > upInner ? "Zon ATAS (jual)" : close < loInner ? "Zon BAWAH (beli)" : "Tengah"
 trendTxt = trend == 1 ? "Bullish" : trend == -1 ? "Bearish" : "Belum jelas"
