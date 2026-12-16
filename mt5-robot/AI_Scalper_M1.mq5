@@ -5,7 +5,7 @@
 //|  AMARAN: Trading berisiko tinggi. Uji di akaun DEMO dahulu.      |
 //+------------------------------------------------------------------+
 #property copyright "AI Scalper M1"
-#property version   "3.00"
+#property version   "3.01"
 #property description "Scalper agresif M1 khas GOLD - untung $1-$5 setiap trade"
 
 #include <Trade\Trade.mqh>
@@ -201,8 +201,9 @@ void DetectPatterns()
    bool soldiers = true, crows = true;
    for(int i = 1; i <= 3; i++)
    {
-      if(!(IsBull(i) && Body(i) >= 0.5 * gAvgBody && UpW(i) <= 0.35 * Body(i))) soldiers = false;
-      if(!(IsBear(i) && Body(i) >= 0.5 * gAvgBody && LoW(i) <= 0.35 * Body(i))) crows = false;
+      bool solid = Body(i) >= 0.5 * gAvgBody && Body(i) >= 0.5 * Rng(i); // badan candle mesti dominan
+      if(!(IsBull(i) && solid && UpW(i) <= 0.35 * Body(i))) soldiers = false;
+      if(!(IsBear(i) && solid && LoW(i) <= 0.35 * Body(i))) crows = false;
    }
    if(soldiers && gC[1] > gC[2] && gC[2] > gC[3] && gO[1] >= gO[2] && gO[2] >= gO[3])
       AddBull("Three White Soldiers", 3);
@@ -229,7 +230,12 @@ void DetectPatterns()
 //+------------------------------------------------------------------+
 void DrawPatternLabel(datetime t)
 {
-   if(!InpShowPatterns || (gBullW == 0 && gBearW == 0)) return;
+   if(!InpShowPatterns) return;
+   // Buang label lama (300 bar lalu) supaya carta tidak penuh objek
+   datetime old = iTime(_Symbol, InpTF, 300);
+   if(old > 0) ObjectDelete(0, "AIS_" + IntegerToString((long)old));
+   if(gBullW == 0 && gBearW == 0) return;
+
    bool   bull  = gBullW >= gBearW;
    string text  = bull ? gBullNames : gBearNames;
    string name  = "AIS_" + IntegerToString((long)t);
@@ -419,7 +425,7 @@ int GetSignal(double &atr)
    if(htfBull)                            bs += 1;
    if(emaBull)                            bs += 1;
    if(crossUp)                            bs += 2;
-   bs += MathMin(gBullW, 4);              // corak candle (maks 4 mata)
+   bs += (int)MathMin(gBullW, 4);             // corak candle (maks 4 mata)
    if(breakHigh)                          bs += 1;
    if(rsi[1] > 50 && rsi[1] < gRsiBuyMax) bs += 1;
 
@@ -429,7 +435,7 @@ int GetSignal(double &atr)
    if(htfBear)                            ss += 1;
    if(emaBear)                            ss += 1;
    if(crossDown)                          ss += 2;
-   ss += MathMin(gBearW, 4);              // corak candle (maks 4 mata)
+   ss += (int)MathMin(gBearW, 4);             // corak candle (maks 4 mata)
    if(breakLow)                           ss += 1;
    if(rsi[1] < 50 && rsi[1] > gRsiSellMin) ss += 1;
 
@@ -551,7 +557,7 @@ double CalcLot(double slDist, int dir)
       }
    }
 
-   lot = MathFloor(lot / step) * step;
+   lot = MathFloor(lot / step + 1e-8) * step;   // +1e-8 elak 0.03 jadi 0.02
    lot = MathMax(minLot, MathMin(maxLot, lot));
 
    // Kurangkan lot jika margin tidak cukup
@@ -632,11 +638,23 @@ void CheckDay()
 {
    MqlDateTime dt;
    TimeToStruct(TimeCurrent(), dt);
-   if(dt.day_of_year != currentDay)
+   int dayKey = dt.year * 1000 + dt.day_of_year;
+   if(dayKey != currentDay)
    {
-      currentDay     = dt.day_of_year;
-      dayStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
-      dailyStopped   = false;
+      currentDay   = dayKey;
+      dailyStopped = false;
+      // Simpan ekuiti awal hari dalam Global Variable supaya had rugi harian
+      // tidak di-reset bila robot/MT5 dimulakan semula pada hari yang sama
+      string gvDay = "AIS_DAY_" + IntegerToString((long)InpMagic);
+      string gvEq  = "AIS_DSE_" + IntegerToString((long)InpMagic);
+      if(GlobalVariableCheck(gvDay) && (int)GlobalVariableGet(gvDay) == dayKey && GlobalVariableCheck(gvEq))
+         dayStartEquity = GlobalVariableGet(gvEq);
+      else
+      {
+         dayStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
+         GlobalVariableSet(gvDay, dayKey);
+         GlobalVariableSet(gvEq, dayStartEquity);
+      }
    }
    if(dayStartEquity <= 0 || dailyStopped) return;
 
