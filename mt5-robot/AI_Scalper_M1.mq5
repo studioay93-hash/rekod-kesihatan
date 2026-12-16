@@ -5,7 +5,7 @@
 //|  AMARAN: Trading berisiko tinggi. Uji di akaun DEMO dahulu.      |
 //+------------------------------------------------------------------+
 #property copyright "AI Scalper M1"
-#property version   "3.01"
+#property version   "3.11"
 #property description "Scalper agresif M1 khas GOLD - untung $1-$5 setiap trade"
 
 #include <Trade\Trade.mqh>
@@ -308,9 +308,26 @@ int OnInit()
    }
 
    ApplyMode();
+   // Akaun NETTING hanya boleh ada satu posisi setiap simbol
+   if((ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+   {
+      gMaxPos = 1;
+      Print("Akaun jenis NETTING dikesan: maksimum posisi ditetapkan kepada 1.");
+   }
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(InpSlippage);
    trade.SetTypeFillingBySymbol(_Symbol);
+
+   // Amaran awal jika lot terlalu besar untuk sasaran $ yang kecil
+   double mpuInit = MoneyPerPriceUnit();
+   if(!InpUseRiskPercent && mpuInit > 0)
+   {
+      double maxMove = InpTpMaxMoney / (InpFixedLot * mpuInit);
+      double spr     = SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID);
+      if(maxMove <= spr * 1.5)
+         Alert("AMARAN: lot ", DoubleToString(InpFixedLot, 2), " terlalu besar. Sasaran $", DoubleToString(InpTpMaxMoney, 2),
+               " hanya = pergerakan harga ", DoubleToString(maxMove, _Digits), ", lebih kecil daripada spread. Robot tidak akan trade.");
+   }
 
    CheckDay();
    Print("AI Scalper M1 (GOLD) dimulakan pada ", _Symbol, " | Sasaran untung $", InpTpMinMoney, " - $", InpTpMaxMoney,
@@ -338,7 +355,7 @@ void OnTick()
    ManagePositions();
    ShowStatus();
 
-   if(dailyStopped)
+   if(dailyStopped || !TradingAllowed())
       return;
 
    // Analisis hanya sekali setiap candle baru ditutup
@@ -490,33 +507,65 @@ bool OpenTrade(int dir, double atr)
    if(InpMaxLossMoney > 0 && slDist * moneyPerUnit > InpMaxLossMoney)
       slDist = InpMaxLossMoney / moneyPerUnit;
 
+   // Jika broker ada jarak minimum (stops level), besarkan TP selagi untung <= had maksimum
    double spread = ask - bid;
-   if(tpDist < minDist || tpDist <= spread || slDist < minDist)
+   double needTp = MathMax(minDist, spread * 1.5);
+   if(tpDist < needTp && needTp * moneyPerUnit <= InpTpMaxMoney)
    {
-      Print("Langkau: jarak TP/SL terlalu dekat untuk lot ", DoubleToString(lot, 2),
-            " (TP ", DoubleToString(tpDist, _Digits), ", spread ", DoubleToString(spread, _Digits),
-            "). Kecilkan lot atau naikkan sasaran $.");
+      tpDist      = needTp;
+      targetMoney = tpDist * moneyPerUnit;
+   }
+   // SL BUY diukur broker dari Bid (SL SELL dari Ask), jadi jarak minimum SL = stops level + spread
+   double needSl = minDist + spread;
+   if(slDist < needSl && needSl * moneyPerUnit <= InpMaxLossMoney * 1.5)
+      slDist = needSl;
+
+   if(tpDist < needTp || slDist < needSl)
+   {
+      static datetime lastWarn = 0;
+      if(TimeCurrent() - lastWarn >= 3600) // amaran sekali sejam sahaja
+      {
+         lastWarn = TimeCurrent();
+         Print("Langkau trade: untuk lot ", DoubleToString(lot, 2), " sasaran $", DoubleToString(InpTpMaxMoney, 2),
+               " hanya = pergerakan ", DoubleToString(InpTpMaxMoney / moneyPerUnit, _Digits),
+               " (perlu >= ", DoubleToString(needTp, _Digits), " kerana spread/stops level). Kecilkan lot atau naikkan InpTpMaxMoney.");
+      }
       return false;
    }
 
-   bool ok;
-   if(dir > 0)
+   // Hantar order, cuba semula hingga 3 kali jika harga berubah (requote)
+   bool done = false;
+   for(int attempt = 0; attempt < 3 && !done; attempt++)
    {
-      double sl = NormalizeDouble(ask - slDist, _Digits);
-      double tp = NormalizeDouble(ask + tpDist, _Digits);
-      ok = trade.Buy(lot, _Symbol, ask, sl, tp, "AI M1 BUY");
+      MqlTick tick;
+      if(!SymbolInfoTick(_Symbol, tick)) return false;
+      bool ok;
+      if(dir > 0)
+      {
+         double sl = NormalizeDouble(tick.ask - slDist, _Digits);
+         double tp = NormalizeDouble(tick.ask + tpDist, _Digits);
+         ok = trade.Buy(lot, _Symbol, tick.ask, sl, tp, "AI M1 BUY");
+      }
+      else
+      {
+         double sl = NormalizeDouble(tick.bid + slDist, _Digits);
+         double tp = NormalizeDouble(tick.bid - tpDist, _Digits);
+         ok = trade.Sell(lot, _Symbol, tick.bid, sl, tp, "AI M1 SELL");
+      }
+      uint rc = trade.ResultRetcode();
+      if(ok && (rc == TRADE_RETCODE_DONE || rc == TRADE_RETCODE_PLACED))
+         done = true;
+      else if(rc == TRADE_RETCODE_REQUOTE || rc == TRADE_RETCODE_PRICE_CHANGED || rc == TRADE_RETCODE_PRICE_OFF)
+         Sleep(100);
+      else
+      {
+         Print("Order gagal. Retcode: ", rc, " - ", trade.ResultRetcodeDescription());
+         return false;
+      }
    }
-   else
+   if(!done)
    {
-      double sl = NormalizeDouble(bid + slDist, _Digits);
-      double tp = NormalizeDouble(bid - tpDist, _Digits);
-      ok = trade.Sell(lot, _Symbol, bid, sl, tp, "AI M1 SELL");
-   }
-
-   uint rc = trade.ResultRetcode();
-   if(!ok || (rc != TRADE_RETCODE_DONE && rc != TRADE_RETCODE_PLACED))
-   {
-      Print("Order gagal. Retcode: ", rc, " - ", trade.ResultRetcodeDescription());
+      Print("Order gagal selepas 3 cubaan (requote).");
       return false;
    }
    Print(dir > 0 ? "BUY " : "SELL ", DoubleToString(lot, 2),
@@ -584,7 +633,8 @@ void ManagePositions()
 {
    double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
    double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
-   double stopLevel = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
+   double stopLevel = (double)MathMax(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL),
+                                      SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL)) * _Point;
    double mpu = MoneyPerPriceUnit();
 
    for(int i = PositionsTotal() - 1; i >= 0; i--)
@@ -708,6 +758,16 @@ void ClosePositions(long type)
 }
 
 //+------------------------------------------------------------------+
+//| Semak sama ada dagangan dibenarkan (butang Algo Trading, simbol)  |
+//+------------------------------------------------------------------+
+bool TradingAllowed()
+{
+   return TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) &&
+          MQLInfoInteger(MQL_TRADE_ALLOWED) &&
+          SymbolInfoInteger(_Symbol, SYMBOL_TRADE_MODE) == SYMBOL_TRADE_MODE_FULL;
+}
+
+//+------------------------------------------------------------------+
 bool SpreadOk()
 {
    double spread = SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID);
@@ -726,11 +786,19 @@ bool TimeOk()
 
 void ShowStatus()
 {
+   // Kemas kini panel paling kerap sekali sesaat (jimat CPU)
+   static uint lastUpdate = 0;
+   uint now = GetTickCount();
+   if(now - lastUpdate < 1000 && lastUpdate != 0) return;
+   lastUpdate = now;
+
+   string st = dailyStopped ? "BERHENTI (had harian)" :
+               !TradingAllowed() ? "TIDAK AKTIF - hidupkan Algo Trading / pasaran tutup" : "AKTIF";
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
    double pct = dayStartEquity > 0 ? (eq - dayStartEquity) / dayStartEquity * 100.0 : 0;
    Comment("=== AI Scalper M1 (GOLD) ===\n",
            "Mod         : ", gModeName, "\n",
-           "Status      : ", dailyStopped ? "BERHENTI (had harian)" : "AKTIF", "\n",
+           "Status      : ", st, "\n",
            "Skor BUY    : ", lastBuyScore, "  |  Skor SELL: ", lastSellScore, "  (min ", gMinScore, ")\n",
            "Corak candle: ", lastPattern, "\n",
            "Posisi      : ", CountPositions(-1), " / ", gMaxPos, "\n",

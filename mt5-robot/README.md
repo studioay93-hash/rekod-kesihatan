@@ -109,6 +109,17 @@ Cuba optimize `InpMinScore`, `InpSlAtrMult`, `InpTpAtrMult` dan `InpRiskPercent`
 | `InpMaxDailyLossPct` | 3 – 5% |
 | Broker | Akaun ECN / Raw spread (spread rendah penting untuk M1) |
 
+## Penyelesaian masalah
+
+| Masalah | Sebab / penyelesaian |
+|---|---|
+| Panel tunjuk "TIDAK AKTIF" | Butang **Algo Trading** belum hijau, "Allow Algo Trading" tidak ditanda, atau pasaran tutup |
+| Alert "lot terlalu besar" | Sasaran $5 dengan lot besar = pergerakan harga terlalu kecil (kurang daripada spread). Kecilkan lot atau naikkan `InpTpMaxMoney` |
+| Mesej "Langkau trade" dalam tab Experts | Broker ada stops level / spread besar. Robot sudah cuba besarkan TP sehingga had $; jika masih tak cukup, kecilkan lot |
+| Hanya 1 posisi dibuka | Akaun jenis **Netting**. Robot automatik hadkan kepada 1 posisi. Guna akaun Hedging untuk banyak posisi |
+| Akaun **cent** (USC) | Nilai $ dalam tetapan dikira dalam mata wang akaun. Untuk akaun cent, $1 = 1 sen. Tetapkan `InpTpMinMoney` = 100, `InpTpMaxMoney` = 500, `InpMaxLossMoney` = 500 |
+| Rugi harian lebih sedikit daripada 5% | Had disemak setiap tick; jika beberapa SL kena serentak semasa harga melonjak, rugi boleh terlebih ~0.5% |
+
 ## Nota
 - Untung kecil ($1–$5) bermaksud **spread dan komisen memberi kesan besar**. Spread gold $0.30 dengan lot 0.01 = kos $0.30 setiap trade.
 - Rugi maksimum ($5) boleh lebih besar daripada untung ($1–$5), jadi kadar menang perlu tinggi. Semak hasil backtest dengan teliti.
