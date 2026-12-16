@@ -373,7 +373,7 @@ function analyze(r){
   const V=recs.filter(x=>x.type==='vital').sort((a,b)=>a.ts-b.ts);
   const items=[],add=(lvl,title,text)=>items.push({lvl,title,text}),normal=[];
   const vals=k=>V.map(x=>num(x[k])).filter(v=>v!=null);
-  const st={};['bpm','spo2','sys','dia','temp','weight','letih','sakit'].forEach(k=>{const a=vals(k);st[k]={n:a.length,avg:avg(a),min:a.length?Math.min(...a):null,max:a.length?Math.max(...a):null}});
+  const st={};['bpm','spo2','sys','dia','temp','weight','letih','sakit','urik'].forEach(k=>{const a=vals(k);st[k]={n:a.length,avg:avg(a),min:a.length?Math.min(...a):null,max:a.length?Math.max(...a):null}});
   const onChemo=['chemo','chemoimmuno','sct','cart'].includes(p.rawatan)||!!p.kemoAkhir;
 
   // Suhu
@@ -405,6 +405,13 @@ function analyze(r){
     else if((st.sys.avg??0)>=140||(st.dia.avg??0)>=90)add('amaran',L('Tekanan darah tinggi','High blood pressure'),L(`Purata ${bp}. ${hasSteroid()?'Steroid (prednisolon) dalam rejimen kemo boleh meningkatkan tekanan darah dan gula. ':''}Kurangkan garam dan maklumkan doktor pada temujanji seterusnya.`,`Average ${bp}. ${hasSteroid()?'The steroid (prednisolone) in the chemo regimen can raise blood pressure and sugar. ':''}Cut down on salt and tell the doctor at the next visit.`));
     else if((st.sys.avg??0)>=130||(st.dia.avg??0)>=85)add('perhatian',L('Tekanan darah di sempadan atas','Blood pressure upper-borderline'),L(`Purata ${bp}. Teruskan pemantauan.`,`Average ${bp}. Keep monitoring.`));
     else normal.push(L('tekanan darah','blood pressure'));
+  }
+  // Asid urik (µmol/L)
+  if(st.urik.n){
+    const up=p.jantina==='F'?360:420,hi=st.urik.max;
+    if(hi>=476)add('amaran',L('Asid urik tinggi','High uric acid'),L(`Bacaan tertinggi ${r0(hi)} µmol/L (${r1(hi/59.48)} mg/dL). ${onChemo?'Semasa kemoterapi limfoma, asid urik ≥476 µmol/L boleh menandakan sindrom lisis tumor (TLS) — maklumkan doktor/wad segera, terutamanya jika kencing berkurang, bengkak, kekejangan otot atau degupan jantung tidak sekata. ':'Boleh menyebabkan gout atau batu karang dan menjejaskan buah pinggang. '}Minum air secukupnya (2–3 liter sehari jika dibenarkan doktor) dan ambil allopurinol seperti yang dipreskripsi.`,`Highest reading ${r0(hi)} µmol/L (${r1(hi/59.48)} mg/dL). ${onChemo?'During lymphoma chemotherapy, uric acid ≥476 µmol/L may signal tumour lysis syndrome (TLS) — inform the doctor/ward promptly, especially with reduced urine, swelling, muscle cramps or irregular heartbeat. ':'It can cause gout or kidney stones and affect the kidneys. '}Drink enough fluids (2–3 litres a day if the doctor allows) and take allopurinol as prescribed.`));
+    else if(hi>up)add('perhatian',L('Asid urik melebihi normal','Uric acid above normal'),L(`Bacaan tertinggi ${r0(hi)} µmol/L (had atas ~${up} µmol/L). Tingkatkan minum air, kurangkan makanan tinggi purin (jeroan, makanan laut, daging merah, minuman manis) dan maklumkan doktor pada temujanji seterusnya.`,`Highest reading ${r0(hi)} µmol/L (upper limit ~${up} µmol/L). Drink more water, cut down on high-purine foods (organ meat, seafood, red meat, sugary drinks) and tell the doctor at the next visit.`));
+    else normal.push(L('asid urik','uric acid'));
   }
   // Berat
   const Wt=V.filter(x=>num(x.weight)!=null);
@@ -552,7 +559,7 @@ function alertHTML(i){const ic={kritikal:'!',amaran:'!',perhatian:'•',info:'i'
 function callBtn(){const t=P().hotline;return t?`<a class="btn call noprint" href="tel:${esc(t)}">📞 ${L('Hubungi talian onkologi','Call oncology hotline')}</a>`:`<a class="btn call noprint" href="tel:999">📞 ${L('Hubungi 999','Call 999')}</a>`}
 function recSummary(r){
   switch(r.type){
-    case 'vital':{const a=[];if(num(r.bpm)!=null)a.push(`${L('Nadi','Pulse')} ${r.bpm}`);if(num(r.spo2)!=null)a.push(`SpO₂ ${r.spo2}%`);if(num(r.sys)!=null||num(r.dia)!=null)a.push(`${L('TD','BP')} ${r.sys??'–'}/${r.dia??'–'}`);if(num(r.temp)!=null)a.push(`${r.temp}°C`);if(num(r.weight)!=null)a.push(`${r.weight} kg`);if(num(r.letih)!=null)a.push(`${L('Letih','Fatigue')} ${r.letih}/10`);if(num(r.sakit)!=null)a.push(`${L('Sakit','Pain')} ${r.sakit}/10`);
+    case 'vital':{const a=[];if(num(r.bpm)!=null)a.push(`${L('Nadi','Pulse')} ${r.bpm}`);if(num(r.spo2)!=null)a.push(`SpO₂ ${r.spo2}%`);if(num(r.sys)!=null||num(r.dia)!=null)a.push(`${L('TD','BP')} ${r.sys??'–'}/${r.dia??'–'}`);if(num(r.temp)!=null)a.push(`${r.temp}°C`);if(num(r.weight)!=null)a.push(`${r.weight} kg`);if(num(r.letih)!=null)a.push(`${L('Letih','Fatigue')} ${r.letih}/10`);if(num(r.sakit)!=null)a.push(`${L('Sakit','Pain')} ${r.sakit}/10`);if(num(r.urik)!=null)a.push(`${L('Asid urik','Uric acid')} ${r.urik} µmol/L`);
       return a.join(' · ')+((r.sym||[]).length?`<small>${L('Simptom','Symptoms')}: ${esc(r.sym.map(s=>labOf(SYM,s)).join(', '))}</small>`:'')}
     case 'makan':return `${esc(labOf(MEAL,r.waktu)||tName('makan'))}${r.makanan?': '+esc(r.makanan):''} — ${labOf(PORSI,r.porsi)}${r.selera?`<small>${L('Selera','Appetite')}: ${esc(labOf(SELERA,r.selera))}</small>`:''}`;
     case 'minum':return `${esc(labOf(DRINK,r.jenis))} · ${r.ml} ml`;
@@ -630,6 +637,7 @@ utama(){
       <div class="tile"><div class="k">${L('Nadi','Pulse')}</div><div class="v">${lv('bpm','BPM')}</div><div class="d">${when(last('bpm'))}</div></div>
       <div class="tile"><div class="k">${L('Tekanan darah','Blood pressure')}</div><div class="v">${lbp?`${r0(+lbp.sys)}/${num(lbp.dia)!=null?r0(+lbp.dia):'–'}<small> mmHg</small>`:'–'}</div><div class="d">${when(lbp)}</div></div>
       <div class="tile"><div class="k">${L('Berat','Weight')}</div><div class="v">${lv('weight','kg',1)}</div><div class="d">${when(last('weight'))}</div></div>
+      <div class="tile"><div class="k">${L('Asid urik','Uric acid')}</div><div class="v">${lv('urik','µmol/L')}</div><div class="d">${when(last('urik'))}</div></div>
       <div class="tile"><div class="k">${L('Cecair','Fluids')}</div><div class="v">${io.fluid}<small> / ${tgt} ml</small></div><div class="bar"><i style="width:${Math.min(100,io.fluid/tgt*100)}%"></i></div></div>
       <div class="tile"><div class="k">${L('Makanan dihabiskan','Food eaten')}</div><div class="v">${io.food==null?'–':r0(io.food)+'<small>%</small>'}</div><div class="d">${io.nMakan} ${L('kali makan','meals')}</div></div>
       <div class="tile"><div class="k">${L('Kencing / Berak','Urine / Stool')}</div><div class="v">${io.nUrine}<small>×</small> · ${io.nBM}<small>×</small></div><div class="d">${io.diarrhea?io.diarrhea+L(' kali cair',' loose'):L('tiada cirit','no diarrhoea')}</div></div>
@@ -652,6 +660,7 @@ vital(){
       <label>${L('Berat','Weight')} (kg)<input name="weight" type="number" inputmode="decimal" step="0.1" min="10" max="300" placeholder="${latestWeight()??L('cth. 60.5','e.g. 60.5')}"></label>
       <label>${L('Tahap letih','Fatigue level')} (0–10)<input name="letih" type="number" inputmode="numeric" min="0" max="10" placeholder="0 = ${L('tiada','none')}"></label>
       <label>${L('Skor sakit','Pain score')} (0–10)<input name="sakit" type="number" inputmode="numeric" min="0" max="10" placeholder="0 = ${L('tiada','none')}"></label>
+      <label style="grid-column:1/-1">${L('Asid urik','Uric acid')} <small class="muted">(${L('normal ~','normal ~')}${P().jantina==='F'?'150–360':'210–420'} µmol/L)</small><span style="display:flex;gap:6px"><input name="urik" type="number" inputmode="decimal" step="any" min="0.5" max="2000" placeholder="${L('cth.','e.g.')} 350" style="flex:1;min-width:0"><select name="urikUnit" style="width:auto;flex:none">${['umol','mgdl'].map(u=>`<option value="${u}" ${(SET.urikUnit||'umol')===u?'selected':''}>${u==='umol'?'µmol/L':'mg/dL'}</option>`).join('')}</select></span></label>
     </div>
     <fieldset><legend>${L('Simptom (pilih jika ada)','Symptoms (select any)')}</legend><div class="chips">${SYM.map(s=>`<label class="chip"><input type="checkbox" name="sym" value="${s[0]}"><span>${esc(lab(s))}</span></label>`).join('')}</div></fieldset>
     <label>${L('Nota','Notes')}<textarea name="nota" placeholder="${L('cth. selepas makan ubat, rasa pening sedikit','e.g. after medication, slightly dizzy')}"></textarea></label>
@@ -709,8 +718,8 @@ ringkasan(){
   ${a.recs.length?`
   <div class="card"><h3>${L('Cadangan','Recommendations')}</h3>${a.items.map(alertHTML).join('')||`<p class="muted small">${L('Tiada cadangan khusus.','No specific recommendations.')}</p>`}</div>
   <div class="card"><h3>${L('Tanda vital','Vital signs')}</h3>
-    ${st.bpm.n+st.spo2.n+st.sys.n+st.temp.n+st.weight.n?`<table><thead><tr><th>${L('Parameter','Parameter')}</th><th class="n">${L('Purata','Average')}</th><th class="n">${L('Julat','Range')}</th><th class="n">${L('Bil.','No.')}</th></tr></thead><tbody>
-    ${s('bpm',L('Nadi (BPM)','Pulse (BPM)'))}${s('spo2','SpO₂ (%)')}${s('sys',L('Sistolik (mmHg)','Systolic (mmHg)'))}${s('dia',L('Diastolik (mmHg)','Diastolic (mmHg)'))}${s('temp',L('Suhu (°C)','Temperature (°C)'),1)}${s('weight',L('Berat (kg)','Weight (kg)'),1)}${s('letih',L('Letih (0–10)','Fatigue (0–10)'),1)}${s('sakit',L('Sakit (0–10)','Pain (0–10)'),1)}
+    ${st.bpm.n+st.spo2.n+st.sys.n+st.temp.n+st.weight.n+st.letih.n+st.sakit.n+st.urik.n?`<table><thead><tr><th>${L('Parameter','Parameter')}</th><th class="n">${L('Purata','Average')}</th><th class="n">${L('Julat','Range')}</th><th class="n">${L('Bil.','No.')}</th></tr></thead><tbody>
+    ${s('bpm',L('Nadi (BPM)','Pulse (BPM)'))}${s('spo2','SpO₂ (%)')}${s('sys',L('Sistolik (mmHg)','Systolic (mmHg)'))}${s('dia',L('Diastolik (mmHg)','Diastolic (mmHg)'))}${s('temp',L('Suhu (°C)','Temperature (°C)'),1)}${s('weight',L('Berat (kg)','Weight (kg)'),1)}${s('letih',L('Letih (0–10)','Fatigue (0–10)'),1)}${s('sakit',L('Sakit (0–10)','Pain (0–10)'),1)}${s('urik',L('Asid urik (µmol/L)','Uric acid (µmol/L)'))}
     </tbody></table>${W.length>1?`<p class="small muted" style="margin:8px 0 0">${L('Perubahan berat dalam tempoh','Weight change in period')}: ${(+W.at(-1).weight-+W[0].weight)>=0?'+':''}${r1(+W.at(-1).weight-+W[0].weight)} kg${bmi(+W.at(-1).weight)?` · ${L('BMI terkini','Latest BMI')} ${r1(bmi(+W.at(-1).weight))}`:''}</p>`:''}`:`<p class="muted small">${L('Tiada rekod vital.','No vital records.')}</p>`}
   </div>
   <div class="card"><h3>${L('Pengambilan & penyingkiran','Intake & output')}</h3>
@@ -727,6 +736,7 @@ ringkasan(){
   ${chart({title:L('Oksigen SpO₂ (%)','Oxygen SpO₂ (%)'),r,mode:S.mode,band:[95,100],series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'spo2',S.mode,'%')}]})}
   ${chart({title:L('Nadi (BPM)','Pulse (BPM)'),r,mode:S.mode,band:[60,100],series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'bpm',S.mode,'BPM')}]})}
   ${chart({title:L('Tekanan darah (mmHg)','Blood pressure (mmHg)'),r,mode:S.mode,series:[{name:L('Sistolik','Systolic'),color:'var(--s1)',pts:vitalPts(a.V,'sys',S.mode,L('mmHg sistolik','mmHg systolic'))},{name:L('Diastolik','Diastolic'),color:'var(--s2)',pts:vitalPts(a.V,'dia',S.mode,L('mmHg diastolik','mmHg diastolic'))}]})}
+  ${chart({title:L('Asid urik (µmol/L)','Uric acid (µmol/L)'),r,mode:S.mode,band:[P().jantina==='F'?150:210,P().jantina==='F'?360:420],series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'urik',S.mode,'µmol/L')}]})}
   ${chart({title:L('Berat badan (kg)','Body weight (kg)'),r,mode:S.mode,pad:1,series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'weight',S.mode,'kg',1)}]})}
   ${fluidBars}</div>
   <details class="card"><summary>${L('Senarai semua rekod','All records')} (${a.recs.length})</summary>${recList(a.recs,true)}</details>
@@ -777,7 +787,8 @@ const BIND={
 vital(){
   $('#fVital').addEventListener('submit',e=>{e.preventDefault();const{o,fd}=readForm(e.target);
     const rec={type:'vital',ts:new Date(o.ts).getTime(),sym:fd.getAll('sym'),nota:o.nota||''};
-    const K=['bpm','spo2','sys','dia','temp','weight','letih','sakit'];K.forEach(k=>{if(num(o[k])!=null)rec[k]=+o[k]});
+    const K=['bpm','spo2','sys','dia','temp','weight','letih','sakit','urik'];K.forEach(k=>{if(num(o[k])!=null)rec[k]=+o[k]});
+    if(o.urikUnit){SET.urikUnit=o.urikUnit;saveSet()}if(rec.urik!=null&&o.urikUnit==='mgdl')rec.urik=Math.round(rec.urik*59.48);else if(rec.urik!=null)rec.urik=Math.round(rec.urik);
     if(K.every(k=>rec[k]==null)&&!rec.sym.length&&!rec.nota)return toast(L('Isi sekurang-kurangnya satu bacaan','Enter at least one reading'));
     addRecord(rec);
     const crit=[];if(rec.temp>=38)crit.push(`${L('Demam','Fever')} ${rec.temp}°C`);if(rec.spo2!=null&&rec.spo2<92)crit.push(`SpO₂ ${rec.spo2}%`);if(rec.bpm>=130)crit.push(`${L('Nadi','Pulse')} ${rec.bpm}`);if(rec.sys>=180||rec.dia>=110)crit.push(`${L('TD','BP')} ${rec.sys??'–'}/${rec.dia??'–'}`);if(rec.sym.includes('sesak'))crit.push(labOf(SYM,'sesak'));
@@ -804,9 +815,9 @@ ringkasan(){
 profil(){
   $('#fProfil').addEventListener('submit',e=>{e.preventDefault();const{o}=readForm(e.target);DB.profile=Object.assign(DB.profile,o);save();render();toast(L('Butiran pesakit disimpan ✓','Patient details saved ✓'))});
   $('#btnExport').onclick=()=>download(`${fileBase()}-${dkey(Date.now())}.json`,JSON.stringify(DB,null,1),'application/json');
-  $('#btnCsv').onclick=()=>{const cols=['date','time','type','bpm','spo2','sys','dia','temp','weight','fatigue','pain','symptoms','meal','food','portion_pct','appetite','drink','ml','colour','bristol','pain_flag','notes'];
+  $('#btnCsv').onclick=()=>{const cols=['date','time','type','bpm','spo2','sys','dia','temp','weight','fatigue','pain','uric_acid_umol_l','symptoms','meal','food','portion_pct','appetite','drink','ml','colour','bristol','pain_flag','notes'];
     const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
-    const rows=[...DB.records].sort((a,b)=>a.ts-b.ts).map(r=>[dkey(r.ts),fmtTime(r.ts),tName(r.type),r.bpm,r.spo2,r.sys,r.dia,r.temp,r.weight,r.letih,r.sakit,(r.sym||[]).map(s=>labOf(SYM,s)).join('; '),r.waktu&&labOf(MEAL,r.waktu),r.makanan,r.porsi,r.selera&&labOf(SELERA,r.selera),r.jenis&&labOf(DRINK,r.jenis),r.ml,r.type==='kencing'?labOf(URINE,r.warna):r.type==='berak'?labOf(STOOL,r.warna):'',r.bristol,(r.type==='kencing'||r.type==='berak')&&r.sakit?'✓':'',r.nota].map(q).join(','));
+    const rows=[...DB.records].sort((a,b)=>a.ts-b.ts).map(r=>[dkey(r.ts),fmtTime(r.ts),tName(r.type),r.bpm,r.spo2,r.sys,r.dia,r.temp,r.weight,r.letih,r.sakit,r.urik,(r.sym||[]).map(s=>labOf(SYM,s)).join('; '),r.waktu&&labOf(MEAL,r.waktu),r.makanan,r.porsi,r.selera&&labOf(SELERA,r.selera),r.jenis&&labOf(DRINK,r.jenis),r.ml,r.type==='kencing'?labOf(URINE,r.warna):r.type==='berak'?labOf(STOOL,r.warna):'',r.bristol,(r.type==='kencing'||r.type==='berak')&&r.sakit?'✓':'',r.nota].map(q).join(','));
     download(`${fileBase()}-${dkey(Date.now())}.csv`,'﻿'+cols.join(',')+'\n'+rows.join('\n'),'text/csv')};
   $('#fileImport').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.records))throw 0;
     if(confirm(L(`Import ${d.records.length} rekod? Data sedia ada akan digantikan.`,`Import ${d.records.length} records? Existing data will be replaced.`))){DB={profile:d.profile||{},records:d.records};migrate();save();render();toast(L('Data diimport ✓','Data imported ✓'))}}).catch(()=>toast(L('Fail tidak sah','Invalid file')))};
@@ -831,7 +842,7 @@ function reportText(){
   if(p.rejimen)O.push(`${L('Rawatan','Treatment')}: ${labOf(OPT.rejimen,p.rejimen)}${p.kitaran?`, ${L('kitaran','cycle')} ${p.kitaran}${p.jumKitaran?'/'+p.jumKitaran:''}`:''}${p.kemoAkhir?`, ${L('kemo terakhir','last chemo')} ${fmtDate(dateMs(p.kemoAkhir))}`:''}`);
   if(p.alahan)O.push(`${L('Alahan','Allergies')}: ${p.alahan}`);
   O.push(`${L('Tempoh','Period')}: ${rangeLabel(S.mode,r)}`,'',L('TANDA VITAL','VITAL SIGNS'));
-  line(L('Nadi (BPM)','Pulse (BPM)'),'bpm');line('SpO₂ (%)','spo2');line(L('Sistolik (mmHg)','Systolic (mmHg)'),'sys');line(L('Diastolik (mmHg)','Diastolic (mmHg)'),'dia');line(L('Suhu (°C)','Temperature (°C)'),'temp',1);line(L('Berat (kg)','Weight (kg)'),'weight',1);line(L('Letih (0–10)','Fatigue (0–10)'),'letih',1);line(L('Sakit (0–10)','Pain (0–10)'),'sakit',1);
+  line(L('Nadi (BPM)','Pulse (BPM)'),'bpm');line('SpO₂ (%)','spo2');line(L('Sistolik (mmHg)','Systolic (mmHg)'),'sys');line(L('Diastolik (mmHg)','Diastolic (mmHg)'),'dia');line(L('Suhu (°C)','Temperature (°C)'),'temp',1);line(L('Berat (kg)','Weight (kg)'),'weight',1);line(L('Letih (0–10)','Fatigue (0–10)'),'letih',1);line(L('Sakit (0–10)','Pain (0–10)'),'sakit',1);line(L('Asid urik (µmol/L)','Uric acid (µmol/L)'),'urik');
   O.push('',L('PENGAMBILAN & PENYINGKIRAN','INTAKE & OUTPUT'),`- ${L('Cecair','Fluids')}: ${r0(io.fluidAvg)} ml/${L('hari','day')}`,`- ${L('Makanan dihabiskan','Food eaten')}: ${io.foodAvg==null?'–':r0(io.foodAvg)+'%'} (${io.nMakan} ${L('kali','meals')})`,`- ${tName('kencing')}: ${io.urineTotal}×${S.mode!=='hari'?` (${L('purata','avg')} ${r1(io.urineAvg)}/${L('hari','day')})`:''}`,`- ${L('Buang air besar','Bowel movements')}: ${io.bmTotal}× (${io.diarrheaTotal} ${L('cair/lembik','loose')})`);
   const sy=Object.entries(a.sym);if(sy.length)O.push('',L('SIMPTOM','SYMPTOMS')+': '+sy.map(([k,v])=>`${labOf(SYM,k)} (${v})`).join(', '));
   O.push('',L('KESIMPULAN','CONCLUSION')+': '+c.text,'',L('CADANGAN','RECOMMENDATIONS')+':');a.items.forEach(i=>O.push(`- [${LVL[i.lvl][SET.lang==='en'?1:0]}] ${i.title}: ${i.text}`));
