@@ -5,7 +5,7 @@
 //|  AMARAN: Trading berisiko tinggi. Uji di akaun DEMO dahulu.      |
 //+------------------------------------------------------------------+
 #property copyright "AI Scalper M1"
-#property version   "3.11"
+#property version   "3.20"
 #property description "Scalper agresif M1 khas GOLD - untung $1-$5 setiap trade"
 
 #include <Trade\Trade.mqh>
@@ -32,6 +32,14 @@ input double InpMaxDailyLossPct      = 5.0;    // Had rugi harian % (0 = off)
 input double InpDailyTargetPct       = 0.0;    // Sasaran untung harian % (0 = off)
 input int    InpMaxPositions         = 3;      // [Custom] Maksimum posisi terbuka serentak
 input double InpMaxSpreadPrice       = 0.40;   // Spread maksimum (harga gold, cth 0.40 = 40 sen)
+
+input group "=== Modal Kecil (aktif automatik) ==="
+input bool   InpSmallAcctAuto        = true;   // Aktifkan perlindungan modal kecil secara automatik
+input double InpSmallAcctLimit       = 100.0;  // Modal kecil = baki di bawah nilai ini ($)
+input double InpSmallRiskPct         = 20.0;   // Rugi maks setiap trade (% baki) - $10 => $2
+input double InpSmallDailyLossPct    = 30.0;   // Had rugi harian (% baki) - $10 => $3
+input double InpMinEquityStop        = 3.0;    // Berhenti buka trade jika ekuiti di bawah ($)
+input bool   InpSmallSelective       = true;   // Modal kecil: hanya ambil signal berkualiti (seperti mod Normal)
 
 input group "=== Strategi (Trend + Candle) ==="
 input ENUM_TIMEFRAMES InpTF          = PERIOD_M1; // Timeframe dagangan
@@ -278,6 +286,28 @@ void ApplyMode()
 }
 
 //+------------------------------------------------------------------+
+//| Perlindungan modal kecil: nilai berkesan                          |
+//+------------------------------------------------------------------+
+bool IsSmallAcct()
+{
+   return InpSmallAcctAuto && AccountInfoDouble(ACCOUNT_BALANCE) < InpSmallAcctLimit;
+}
+int EffMaxPos()     { return IsSmallAcct() ? 1 : gMaxPos; }
+int EffMinScore()   { return (IsSmallAcct() && InpSmallSelective) ? (int)MathMax(gMinScore, 6) : gMinScore; }
+int EffMinPatW()    { return (IsSmallAcct() && InpSmallSelective) ? (int)MathMax(gMinPatW, 2) : gMinPatW; }
+double EffMaxLoss()
+{
+   double m = InpMaxLossMoney;
+   if(IsSmallAcct())
+   {
+      double cap = AccountInfoDouble(ACCOUNT_BALANCE) * InpSmallRiskPct / 100.0;
+      m = (m > 0) ? MathMin(m, cap) : cap;
+   }
+   return m;
+}
+double EffDailyLossPct() { return IsSmallAcct() ? InpSmallDailyLossPct : InpMaxDailyLossPct; }
+
+//+------------------------------------------------------------------+
 int OnInit()
 {
    string sym = _Symbol;
@@ -329,6 +359,24 @@ int OnInit()
                " hanya = pergerakan harga ", DoubleToString(maxMove, _Digits), ", lebih kecil daripada spread. Robot tidak akan trade.");
    }
 
+   if(IsSmallAcct())
+   {
+      Print("MOD MODAL KECIL aktif (baki $", DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2), "): 1 posisi sahaja, rugi maks $",
+            DoubleToString(EffMaxLoss(), 2), "/trade, had rugi harian ", DoubleToString(InpSmallDailyLossPct, 0),
+            "%, berhenti jika ekuiti < $", DoubleToString(InpMinEquityStop, 2));
+      // Semak margin sebenar untuk lot minimum
+      double mNeed = 0, minLot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+      double eqNow = AccountInfoDouble(ACCOUNT_EQUITY);
+      if(OrderCalcMargin(ORDER_TYPE_BUY, _Symbol, minLot, SymbolInfoDouble(_Symbol, SYMBOL_ASK), mNeed))
+      {
+         Print("Margin untuk lot ", DoubleToString(minLot, 2), " = $", DoubleToString(mNeed, 2),
+               " (leverage 1:", AccountInfoInteger(ACCOUNT_LEVERAGE), ")");
+         if(mNeed > eqNow * 0.5)
+            Alert("AMARAN: margin lot minimum $", DoubleToString(mNeed, 2), " melebihi separuh modal $", DoubleToString(eqNow, 2),
+                  ". Selepas sedikit kerugian robot tidak dapat buka trade. Guna leverage lebih tinggi (1:1000 atau lebih) atau akaun cent.");
+      }
+   }
+
    CheckDay();
    Print("AI Scalper M1 (GOLD) dimulakan pada ", _Symbol, " | Sasaran untung $", InpTpMinMoney, " - $", InpTpMaxMoney,
          " | Mod: ", gModeName, " (skor min ", gMinScore, ", maks posisi ", gMaxPos, ", cooldown ", gCooldown, ")");
@@ -355,7 +403,7 @@ void OnTick()
    ManagePositions();
    ShowStatus();
 
-   if(dailyStopped || !TradingAllowed())
+   if(dailyStopped || !TradingAllowed() || LowEquity())
       return;
 
    // Analisis hanya sekali setiap candle baru ditutup
@@ -374,7 +422,7 @@ void OnTick()
    if(signal == 0)                              return;
    if(!SpreadOk())                              return;
    if(!TimeOk())                                return;
-   if(CountPositions(-1) >= gMaxPos)            return;
+   if(CountPositions(-1) >= EffMaxPos())        return;
    if(barsSinceTrade < gCooldown)               return;
 
    if(OpenTrade(signal, atr))
@@ -465,15 +513,17 @@ int GetSignal(double &atr)
    if(lastPattern == "") lastPattern = "-";
 
    // Syarat corak: kekuatan minimum & tiada corak kuat bertentangan
-   bool patBuyOk  = gBullW >= gMinPatW && (gMinPatW <= 0 || gBullW > gBearW);
-   bool patSellOk = gBearW >= gMinPatW && (gMinPatW <= 0 || gBearW > gBullW);
+   int  minPat    = EffMinPatW();
+   int  minScore  = EffMinScore();
+   bool patBuyOk  = gBullW >= minPat && (minPat <= 0 || gBullW > gBearW);
+   bool patSellOk = gBearW >= minPat && (minPat <= 0 || gBearW > gBullW);
    if(InpBlockOpposite && gBearW >= 2) patBuyOk  = false;
    if(InpBlockOpposite && gBullW >= 2) patSellOk = false;
 
    // Syarat wajib: arah EMA selari, RSI tidak ekstrem, corak candle menyokong
-   if(emaBull && rsi[1] < gRsiBuyMax && patBuyOk && bs >= gMinScore && bs > ss)
+   if(emaBull && rsi[1] < gRsiBuyMax && patBuyOk && bs >= minScore && bs > ss)
       return 1;
-   if(emaBear && rsi[1] > gRsiSellMin && patSellOk && ss >= gMinScore && ss > bs)
+   if(emaBear && rsi[1] > gRsiSellMin && patSellOk && ss >= minScore && ss > bs)
       return -1;
    return 0;
 }
@@ -490,7 +540,12 @@ bool OpenTrade(int dir, double atr)
    double lot = CalcLot(slDist, dir);
    if(lot <= 0)
    {
-      Print("Lot tidak sah / margin tidak cukup.");
+      static datetime lastMarginWarn = 0;
+      if(TimeCurrent() - lastMarginWarn >= 3600)
+      {
+         lastMarginWarn = TimeCurrent();
+         Print("Margin tidak cukup untuk lot minimum. Tambah modal atau guna leverage lebih tinggi.");
+      }
       return false;
    }
 
@@ -504,8 +559,24 @@ bool OpenTrade(int dir, double atr)
    double tpDist = targetMoney / moneyPerUnit;
 
    // Had rugi ($) setiap trade
-   if(InpMaxLossMoney > 0 && slDist * moneyPerUnit > InpMaxLossMoney)
-      slDist = InpMaxLossMoney / moneyPerUnit;
+   double maxLoss = EffMaxLoss();
+   // Jangan biar satu trade melepasi baki had rugi harian
+   double dl = EffDailyLossPct();
+   if(dl > 0 && dayStartEquity > 0)
+   {
+      double room = dayStartEquity * dl / 100.0 - (dayStartEquity - AccountInfoDouble(ACCOUNT_EQUITY));
+      if(room <= 0) return false;
+      maxLoss = (maxLoss > 0) ? MathMin(maxLoss, room) : room;
+   }
+   // Jangan biar satu trade menjatuhkan ekuiti di bawah InpMinEquityStop
+   if(InpMinEquityStop > 0)
+   {
+      double room2 = AccountInfoDouble(ACCOUNT_EQUITY) - InpMinEquityStop;
+      if(room2 <= 0) return false;
+      maxLoss = (maxLoss > 0) ? MathMin(maxLoss, room2) : room2;
+   }
+   if(maxLoss > 0 && slDist * moneyPerUnit > maxLoss)
+      slDist = maxLoss / moneyPerUnit;
 
    // Jika broker ada jarak minimum (stops level), besarkan TP selagi untung <= had maksimum
    double spread = ask - bid;
@@ -517,7 +588,7 @@ bool OpenTrade(int dir, double atr)
    }
    // SL BUY diukur broker dari Bid (SL SELL dari Ask), jadi jarak minimum SL = stops level + spread
    double needSl = minDist + spread;
-   if(slDist < needSl && needSl * moneyPerUnit <= InpMaxLossMoney * 1.5)
+   if(slDist < needSl && (maxLoss <= 0 || needSl * moneyPerUnit <= maxLoss))
       slDist = needSl;
 
    if(tpDist < needTp || slDist < needSl)
@@ -601,7 +672,8 @@ double CalcLot(double slDist, int dir)
       if(mpu > 0 && slDist > 0)
       {
          double riskMoney = AccountInfoDouble(ACCOUNT_EQUITY) * InpRiskPercent / 100.0;
-         if(InpMaxLossMoney > 0) riskMoney = MathMin(riskMoney, InpMaxLossMoney);
+         double ml = EffMaxLoss();
+         if(ml > 0) riskMoney = MathMin(riskMoney, ml);
          lot = riskMoney / (slDist * mpu);
       }
    }
@@ -711,7 +783,8 @@ void CheckDay()
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
    double pct = (eq - dayStartEquity) / dayStartEquity * 100.0;
 
-   if(InpMaxDailyLossPct > 0 && -pct >= InpMaxDailyLossPct)
+   double dailyLimit = EffDailyLossPct();
+   if(dailyLimit > 0 && -pct >= dailyLimit)
    {
       ClosePositions(-1);
       dailyStopped = true;
@@ -768,6 +841,12 @@ bool TradingAllowed()
 }
 
 //+------------------------------------------------------------------+
+bool LowEquity()
+{
+   return InpMinEquityStop > 0 && AccountInfoDouble(ACCOUNT_EQUITY) < InpMinEquityStop;
+}
+
+//+------------------------------------------------------------------+
 bool SpreadOk()
 {
    double spread = SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID);
@@ -793,15 +872,18 @@ void ShowStatus()
    lastUpdate = now;
 
    string st = dailyStopped ? "BERHENTI (had harian)" :
-               !TradingAllowed() ? "TIDAK AKTIF - hidupkan Algo Trading / pasaran tutup" : "AKTIF";
+               !TradingAllowed() ? "TIDAK AKTIF - hidupkan Algo Trading / pasaran tutup" :
+               LowEquity() ? "BERHENTI - ekuiti terlalu rendah" : "AKTIF";
+   string small = IsSmallAcct() ? "YA (1 posisi, rugi maks $" + DoubleToString(EffMaxLoss(), 2) + "/trade)" : "tidak";
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
    double pct = dayStartEquity > 0 ? (eq - dayStartEquity) / dayStartEquity * 100.0 : 0;
    Comment("=== AI Scalper M1 (GOLD) ===\n",
            "Mod         : ", gModeName, "\n",
            "Status      : ", st, "\n",
-           "Skor BUY    : ", lastBuyScore, "  |  Skor SELL: ", lastSellScore, "  (min ", gMinScore, ")\n",
+           "Modal kecil : ", small, "\n",
+           "Skor BUY    : ", lastBuyScore, "  |  Skor SELL: ", lastSellScore, "  (min ", EffMinScore(), ")\n",
            "Corak candle: ", lastPattern, "\n",
-           "Posisi      : ", CountPositions(-1), " / ", gMaxPos, "\n",
+           "Posisi      : ", CountPositions(-1), " / ", EffMaxPos(), "\n",
            "Spread      : ", DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID), _Digits), "\n",
            "Sasaran     : $", DoubleToString(InpTpMinMoney, 2), " - $", DoubleToString(InpTpMaxMoney, 2), " / trade\n",
            "P/L hari ini: ", DoubleToString(pct, 2), "%");

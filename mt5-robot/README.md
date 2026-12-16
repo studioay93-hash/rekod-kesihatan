@@ -17,6 +17,28 @@ Kalau lot dinaikkan ke 0.05, sasaran $5 dicapai hanya dengan pergerakan $1.00.
 > ⚠️ **AMARAN:** Scalping M1 yang agresif ialah strategi berisiko sangat tinggi. Tiada robot yang menjamin untung.
 > Uji di **akaun DEMO** dan **Strategy Tester** dahulu, sekurang-kurangnya 2–4 minggu, sebelum guna wang sebenar.
 
+## Modal kecil (contoh $10)
+
+Bila baki akaun di bawah **$100**, robot automatik masuk **Mod Modal Kecil**:
+
+| Perlindungan | Nilai untuk modal $10 |
+|---|---|
+| Posisi serentak | 1 sahaja |
+| Rugi maksimum setiap trade | 20% baki = **$2** (bukan $5) |
+| Had rugi harian | 30% = **$3**, kemudian robot berhenti hingga esok |
+| Trade tidak dibuka jika rugi maksimumnya boleh melepasi had harian | Ya |
+| Berhenti buka trade jika ekuiti di bawah | **$3** (supaya baki tidak habis) |
+| Kualiti signal | Hanya signal kuat (skor ≥ 6, corak candle kekuatan ≥ 2), walaupun mod Agresif dipilih |
+| Semakan margin semasa mula | Alert jika margin lot 0.01 melebihi separuh modal |
+
+Mod ini terpadam sendiri apabila baki melebihi $100. Semua nilai boleh diubah dalam kumpulan **"Modal Kecil"** pada tab Inputs.
+
+**Fakta penting untuk modal $10:**
+- Lot paling kecil ialah 0.01. Pada gold, harga bergerak $1 = untung/rugi **$1 = 10% modal**. Untung $1–$5 bermakna setiap trade mempertaruhkan 10–50% modal.
+- **Margin**: lot 0.01 gold memerlukan 1 oz × harga gold ÷ leverage. Contohnya pada harga $2,700 dan 1:500, margin ialah **$5.40**. Bila modal jatuh bawah ~$6, robot tidak boleh buka trade lagi. Guna leverage **1:1000 atau lebih tinggi**.
+- Beberapa kerugian berturut-turut sudah cukup untuk menghabiskan sebahagian besar modal. Dalam simulasi dengan data tiruan, kebanyakan akaun $10 mencapai had berhenti $3 dalam beberapa hari. Ini bukan ramalan, tetapi ia menunjukkan betapa sedikit ruang untuk silap.
+- Cadangan: mula dengan **akaun demo $10** atau **akaun cent**. Akaun cent membolehkan lot jauh lebih kecil, jadi sasaran dan risiko boleh ditetapkan dalam sen (contohnya untung 10–50 sen setiap trade) dan modal bertahan lebih lama.
+
 ## Mod Agresif
 
 Pilih dalam tetapan `InpMode` (tab **Inputs** semasa pasang robot):
@@ -117,8 +139,9 @@ Cuba optimize `InpMinScore`, `InpSlAtrMult`, `InpTpAtrMult` dan `InpRiskPercent`
 | Alert "lot terlalu besar" | Sasaran $5 dengan lot besar = pergerakan harga terlalu kecil (kurang daripada spread). Kecilkan lot atau naikkan `InpTpMaxMoney` |
 | Mesej "Langkau trade" dalam tab Experts | Broker ada stops level / spread besar. Robot sudah cuba besarkan TP sehingga had $; jika masih tak cukup, kecilkan lot |
 | Hanya 1 posisi dibuka | Akaun jenis **Netting**. Robot automatik hadkan kepada 1 posisi. Guna akaun Hedging untuk banyak posisi |
-| Akaun **cent** (USC) | Nilai $ dalam tetapan dikira dalam mata wang akaun. Untuk akaun cent, $1 = 1 sen. Tetapkan `InpTpMinMoney` = 100, `InpTpMaxMoney` = 500, `InpMaxLossMoney` = 500 |
-| Rugi harian lebih sedikit daripada 5% | Had disemak setiap tick; jika beberapa SL kena serentak semasa harga melonjak, rugi boleh terlebih ~0.5% |
+| Akaun **cent** (USC) | Semua nilai $ dalam tetapan dibaca dalam mata wang akaun, iaitu USC (1 USC = $0.01). Contohnya `InpTpMinMoney` = 10 dan `InpTpMaxMoney` = 50 bermakna untung 10–50 sen sebenar. Tetapkan juga `InpSmallAcctLimit` dalam USC (cth 10000 = $100) |
+| Rugi harian lebih sedikit daripada had | Robot tidak membuka trade yang boleh melepasi had harian, tetapi slippage semasa harga melonjak boleh menyebabkan sedikit lebihan |
+| Mesej "Margin tidak cukup" | Modal terlalu kecil untuk margin lot 0.01. Tambah modal atau naikkan leverage |
 
 ## Nota
 - Untung kecil ($1–$5) bermaksud **spread dan komisen memberi kesan besar**. Spread gold $0.30 dengan lot 0.01 = kos $0.30 setiap trade.

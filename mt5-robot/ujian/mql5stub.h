@@ -30,7 +30,7 @@ enum SID { SYMBOL_ASK, SYMBOL_BID, SYMBOL_VOLUME_MIN, SYMBOL_VOLUME_MAX, SYMBOL_
 enum SII { SYMBOL_TRADE_STOPS_LEVEL, SYMBOL_TRADE_FREEZE_LEVEL, SYMBOL_TRADE_MODE };
 const long SYMBOL_TRADE_MODE_FULL = 4;
 enum AID { ACCOUNT_EQUITY, ACCOUNT_BALANCE, ACCOUNT_MARGIN_FREE };
-enum AII { ACCOUNT_MARGIN_MODE };
+enum AII { ACCOUNT_MARGIN_MODE, ACCOUNT_LEVERAGE };
 enum TII { TERMINAL_TRADE_ALLOWED };
 enum MII { MQL_TRADE_ALLOWED };
 enum PS { POSITION_SYMBOL };
@@ -56,6 +56,7 @@ int    curBar = 0;                    // index of forming M1 bar
 double curPrice = 0, curHigh = 0, curLow = 0;
 datetime curTime = 0;
 double SPREAD = 0.20;
+double LEV = getenv("LEV") ? atof(getenv("LEV")) : 500.0;
 const string _Symbol = "XAUUSD";
 const double _Point = 0.01;
 const int _Digits = 2;
@@ -68,7 +69,7 @@ std::vector<Pos> positions;
 ulong nextTicket = 1;
 int selected = -1;
 // stats
-struct Closed { int type; double profit; string reason; datetime t; };
+struct Closed { int type; double profit; string reason; datetime t; datetime dur; };
 std::vector<Closed> closedTrades;
 int modifyCount = 0, maxOpen = 0, logLines = 0;
 bool QUIET = true;
@@ -78,13 +79,13 @@ double Ask() { return curPrice + SPREAD; }
 double MPU() { return 1.0 / 0.01; } // tickValue 1.0 / tickSize 0.01 => 100 $ per 1.00 per lot
 double PosProfit(const Pos& p) { return p.type == 0 ? (Bid() - p.open) * MPU() * p.vol : (p.open - Ask()) * MPU() * p.vol; }
 double Equity() { double e = gBalance; for(auto& p : positions) e += PosProfit(p); return e; }
-double UsedMargin() { double m = 0; for(auto& p : positions) m += p.vol * 100 * p.open / 500.0; return m; }
+double UsedMargin() { double m = 0; for(auto& p : positions) m += p.vol * 100 * p.open / LEV; return m; }
 
 void ClosePosAt(size_t i, double price, const string& why) {
    Pos p = positions[i];
    double pr = p.type == 0 ? (price - p.open) * MPU() * p.vol : (p.open - price) * MPU() * p.vol;
    gBalance += pr;
-   closedTrades.push_back({p.type, pr, why, curTime});
+   string w = why; if(w=="SL" && fabs(p.sl-p.open) < 0.05) w = "BE"; closedTrades.push_back({p.type, pr, w, curTime, curTime - p.t});
    positions.erase(positions.begin() + i);
 }
 // broker-side SL/TP check at current tick
@@ -142,10 +143,10 @@ double SymbolInfoDouble(string, SID id) {
 long SymbolInfoInteger(string, SII id) { if(id == SYMBOL_TRADE_MODE) return SYMBOL_TRADE_MODE_FULL; return SIM_STOPS_LEVEL; }
 bool SymbolInfoTick(string, MqlTick& t) { t.time = curTime; t.bid = Bid(); t.ask = Ask(); t.last = Bid(); t.volume = 1; return true; }
 double AccountInfoDouble(AID id) { if(id == ACCOUNT_EQUITY) return Equity(); if(id == ACCOUNT_BALANCE) return gBalance; return Equity() - UsedMargin(); }
-long AccountInfoInteger(AII) { return gMarginMode; }
+long AccountInfoInteger(AII id) { return id == ACCOUNT_LEVERAGE ? (long)LEV : gMarginMode; }
 long TerminalInfoInteger(TII) { return 1; }
 long MQLInfoInteger(MII) { return 1; }
-bool OrderCalcMargin(ENUM_ORDER_TYPE, string, double lot, double price, double& m) { m = lot * 100 * price / 500.0; return true; }
+bool OrderCalcMargin(ENUM_ORDER_TYPE, string, double lot, double price, double& m) { m = lot * 100 * price / LEV; return true; }
 int PositionsTotal() { return (int)positions.size(); }
 ulong PositionGetTicket(int i) { if(i < 0 || i >= (int)positions.size()) return 0; selected = i; return positions[i].ticket; }
 string PositionGetString(PS) { return _Symbol; }
@@ -192,7 +193,7 @@ class CTrade {
       double b = Bid(), a = Ask(), lvl = SIM_STOPS_LEVEL * _Point;
       if(type == 0 && ((sl > 0 && sl >= b - lvl) || (tp > 0 && tp <= b + lvl))) { rc = TRADE_RETCODE_INVALID_STOPS; return false; }
       if(type == 1 && ((sl > 0 && sl <= a + lvl) || (tp > 0 && tp >= a - lvl))) { rc = TRADE_RETCODE_INVALID_STOPS; return false; }
-      if(lot * 100 * price / 500.0 > Equity() - UsedMargin()) { rc = TRADE_RETCODE_NO_MONEY; return false; }
+      if(lot * 100 * price / LEV > Equity() - UsedMargin()) { rc = TRADE_RETCODE_NO_MONEY; return false; }
       if(gMarginMode != 2 && !positions.empty()) { /* netting: simplistic */ }
       positions.push_back({nextTicket++, type, lot, type == 0 ? a : b, sl, tp, magic, curTime});
       maxOpen = std::max(maxOpen, (int)positions.size());

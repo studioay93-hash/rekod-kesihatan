@@ -24,6 +24,7 @@ int main(int argc, char** argv) {
    InpMode = (ENUM_AGGR_MODE)atoi(argv[1]); InpFixedLot = atof(argv[2]); InpUseRiskPercent = atoi(argv[3]) != 0;
    gMarginMode = atoi(argv[4]) ? 0 : 2; SIM_STOPS_LEVEL = atol(argv[5]); unsigned seed = atoi(argv[6]); int days = atoi(argv[7]);
    if(argc > 8) VOLMULT = atof(argv[8]); if(argc > 9) QUIET = false;
+   if(getenv("BAL")) gBalance = atof(getenv("BAL"));
    GenData(days * 1440, seed);
    curBar = 300; curPrice = M1[300].o; curHigh = curLow = curPrice; curTime = M1[300].t;
    if(OnInit() != INIT_SUCCEEDED) { printf("OnInit FAILED\n"); return 1; }
@@ -50,6 +51,10 @@ int main(int argc, char** argv) {
       if(c.reason == "TP") { minTP = std::min(minTP, c.profit); maxTP = std::max(maxTP, c.profit); }
       if(c.profit > 0.05) { w++; gw += c.profit; maxWin = std::max(maxWin, c.profit); } else if(c.profit < -0.05) { l++; gl += c.profit; } else be++;
       worst = std::min(worst, c.profit); }
+   { std::map<string, std::vector<double>> d; for(auto& c : closedTrades) { d[c.reason].push_back(c.dur); d["SEMUA"].push_back(c.dur); }
+     for(auto& [k, v] : d) { std::sort(v.begin(), v.end()); double avg = 0; for(double x : v) avg += x; avg /= v.size();
+        printf("   %-6s %5zu trade (%4.1f%%) | median %4.0fs | purata %4.0fs | profit purata $%.2f\n", k.c_str(), v.size(), 100.0 * v.size() / closedTrades.size(), v[v.size()/2], avg,
+          [&]{ double s=0; int n=0; for(auto& c: closedTrades) if(c.reason==k || k=="SEMUA") { s+=c.profit; n++; } return n? s/n:0; }()); } }
    double worstDay = 0; for(auto& [d, s] : dayStart) worstDay = std::min(worstDay, (dayMin[d] - s) / s * 100);
    printf("Mod %s | lot %.2f | trade %zu (BUY %d / SELL %d) | menang %d kalah %d BE %d | win rate %.1f%%\n",
           gModeName.c_str(), InpFixedLot, closedTrades.size(), buys, sells, w, l, be, closedTrades.empty() ? 0 : 100.0 * w / closedTrades.size());
