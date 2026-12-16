@@ -17,6 +17,20 @@ Kalau lot dinaikkan ke 0.05, sasaran $5 dicapai hanya dengan pergerakan $1.00.
 > ⚠️ **AMARAN:** Scalping M1 yang agresif ialah strategi berisiko sangat tinggi. Tiada robot yang menjamin untung.
 > Uji di **akaun DEMO** dan **Strategy Tester** dahulu, sekurang-kurangnya 2–4 minggu, sebelum guna wang sebenar.
 
+## Mod Agresif
+
+Pilih dalam tetapan `InpMode` (tab **Inputs** semasa pasang robot):
+
+| Mod | Skor minimum | Maks posisi | Tunggu selepas entry | Had RSI (BUY/SELL) | Sifat |
+|---|---|---|---|---|---|
+| **Normal** | 6 | 2 | 3 candle | 70 / 30 | Lebih selektif, kurang trade |
+| **Agresif** (default) | 5 | 3 | 1 candle | 75 / 25 | Kerap trade semasa trend |
+| **Sangat Agresif** | 3 | 5 | 0 (boleh masuk setiap candle) | 80 / 20 | Sangat kerap, lebih banyak signal palsu |
+| **Custom** | ikut `InpMinScore` | ikut `InpMaxPositions` | ikut `InpCooldownBars` | ikut `InpRsiBuyMax` / `InpRsiSellMin` | Tetapan manual anda |
+
+Mod **tidak mengubah saiz lot atau sasaran $1–$5**. Tetapan wang tetap dikawal oleh `InpFixedLot`, `InpTpMinMoney`, `InpTpMaxMoney` dan `InpMaxLossMoney`.
+Dalam mod Sangat Agresif dengan 5 posisi, kerugian serentak boleh mencapai 5 × `InpMaxLossMoney` (default $25), jadi pastikan had rugi harian sesuai dengan saiz akaun.
+
 ## Cara robot membuat keputusan
 
 Setiap kali candle M1 ditutup, robot mengira **skor BUY** dan **skor SELL**:
@@ -33,7 +47,7 @@ Setiap kali candle M1 ditutup, robot mengira **skor BUY** dan **skor SELL**:
 | Tutup melepasi high/low candle sebelumnya | +1 |
 | RSI menyokong (bukan overbought/oversold) | +1 |
 
-Robot masuk trade jika skor ≥ `InpMinScore` (default 5) dan arah EMA 9/21 selari.
+Robot masuk trade jika skor ≥ skor minimum mod yang dipilih (Agresif = 5) dan arah EMA 9/21 selari.
 **Nilai lebih rendah = lebih agresif** (lebih banyak trade, lebih banyak signal palsu).
 
 ## Ciri-ciri

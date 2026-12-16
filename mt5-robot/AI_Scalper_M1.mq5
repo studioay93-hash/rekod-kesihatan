@@ -5,12 +5,24 @@
 //|  AMARAN: Trading berisiko tinggi. Uji di akaun DEMO dahulu.      |
 //+------------------------------------------------------------------+
 #property copyright "AI Scalper M1"
-#property version   "2.00"
+#property version   "2.10"
 #property description "Scalper agresif M1 khas GOLD - untung $1-$5 setiap trade"
 
 #include <Trade\Trade.mqh>
 
+//=== MOD AGRESIF ===================================================
+enum ENUM_AGGR_MODE
+{
+   MOD_NORMAL         = 0, // Normal (lebih selektif)
+   MOD_AGRESIF        = 1, // Agresif
+   MOD_SANGAT_AGRESIF = 2, // Sangat Agresif
+   MOD_CUSTOM         = 3  // Custom (guna tetapan manual di bawah)
+};
+
 //=== INPUT ==========================================================
+input group "=== Mod Robot ==="
+input ENUM_AGGR_MODE InpMode         = MOD_AGRESIF; // Mod agresif
+
 input group "=== Pengurusan Risiko ==="
 input bool   InpUseRiskPercent       = false;  // Guna lot ikut % risiko (false = lot tetap)
 input double InpRiskPercent          = 1.0;    // Risiko setiap trade (% ekuiti)
@@ -18,7 +30,7 @@ input double InpFixedLot             = 0.01;   // Lot tetap
 input double InpMaxLossMoney         = 5.0;    // Rugi maksimum setiap trade ($) - had SL
 input double InpMaxDailyLossPct      = 5.0;    // Had rugi harian % (0 = off)
 input double InpDailyTargetPct       = 0.0;    // Sasaran untung harian % (0 = off)
-input int    InpMaxPositions         = 3;      // Maksimum posisi terbuka serentak
+input int    InpMaxPositions         = 3;      // [Custom] Maksimum posisi terbuka serentak
 input double InpMaxSpreadPrice       = 0.40;   // Spread maksimum (harga gold, cth 0.40 = 40 sen)
 
 input group "=== Strategi (Trend + Candle) ==="
@@ -29,12 +41,12 @@ input int    InpEmaTrend             = 200;    // EMA trend utama
 input ENUM_TIMEFRAMES InpHTF         = PERIOD_M5; // Timeframe tinggi (penapis trend)
 input int    InpHtfEma               = 50;     // EMA timeframe tinggi
 input int    InpRsiPeriod            = 7;      // Tempoh RSI
-input double InpRsiBuyMax            = 75.0;   // RSI maks untuk BUY (elak overbought)
-input double InpRsiSellMin           = 25.0;   // RSI min untuk SELL (elak oversold)
+input double InpRsiBuyMax            = 75.0;   // [Custom] RSI maks untuk BUY (elak overbought)
+input double InpRsiSellMin           = 25.0;   // [Custom] RSI min untuk SELL (elak oversold)
 input int    InpAtrPeriod            = 14;     // Tempoh ATR
-input int    InpMinScore             = 5;      // Skor minimum masuk (rendah = lebih agresif, 3-12)
+input int    InpMinScore             = 5;      // [Custom] Skor minimum masuk (rendah = lebih agresif, 3-12)
 input bool   InpCloseOnReverse       = true;   // Tutup posisi lawan bila signal berbalik
-input int    InpCooldownBars         = 1;      // Bar menunggu selepas setiap entry
+input int    InpCooldownBars         = 1;      // [Custom] Bar menunggu selepas setiap entry
 
 input group "=== Sasaran Untung ($) / Stop Loss ==="
 input double InpTpMinMoney           = 1.0;    // Untung minimum setiap trade ($)
@@ -64,6 +76,39 @@ double   dayStartEquity  = 0;
 bool     dailyStopped    = false;
 int      lastBuyScore    = 0, lastSellScore = 0;
 string   lastPattern     = "-";
+
+// Tetapan berkesan (ditentukan oleh mod)
+int      gMinScore    = 5;
+int      gMaxPos      = 3;
+int      gCooldown    = 1;
+double   gRsiBuyMax   = 75.0;
+double   gRsiSellMin  = 25.0;
+string   gModeName    = "";
+
+//+------------------------------------------------------------------+
+void ApplyMode()
+{
+   switch(InpMode)
+   {
+      case MOD_NORMAL:
+         gMinScore = 6; gMaxPos = 2; gCooldown = 3; gRsiBuyMax = 70; gRsiSellMin = 30;
+         gModeName = "NORMAL";
+         break;
+      case MOD_AGRESIF:
+         gMinScore = 5; gMaxPos = 3; gCooldown = 1; gRsiBuyMax = 75; gRsiSellMin = 25;
+         gModeName = "AGRESIF";
+         break;
+      case MOD_SANGAT_AGRESIF:
+         gMinScore = 3; gMaxPos = 5; gCooldown = 0; gRsiBuyMax = 80; gRsiSellMin = 20;
+         gModeName = "SANGAT AGRESIF";
+         break;
+      default:
+         gMinScore = InpMinScore; gMaxPos = InpMaxPositions; gCooldown = InpCooldownBars;
+         gRsiBuyMax = InpRsiBuyMax; gRsiSellMin = InpRsiSellMin;
+         gModeName = "CUSTOM";
+         break;
+   }
+}
 
 //+------------------------------------------------------------------+
 int OnInit()
@@ -95,12 +140,14 @@ int OnInit()
       return INIT_FAILED;
    }
 
+   ApplyMode();
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(InpSlippage);
    trade.SetTypeFillingBySymbol(_Symbol);
 
    CheckDay();
-   Print("AI Scalper M1 (GOLD) dimulakan pada ", _Symbol, " | Sasaran untung $", InpTpMinMoney, " - $", InpTpMaxMoney);
+   Print("AI Scalper M1 (GOLD) dimulakan pada ", _Symbol, " | Sasaran untung $", InpTpMinMoney, " - $", InpTpMaxMoney,
+         " | Mod: ", gModeName, " (skor min ", gMinScore, ", maks posisi ", gMaxPos, ", cooldown ", gCooldown, ")");
    return INIT_SUCCEEDED;
 }
 
@@ -142,8 +189,8 @@ void OnTick()
    if(signal == 0)                              return;
    if(!SpreadOk())                              return;
    if(!TimeOk())                                return;
-   if(CountPositions(-1) >= InpMaxPositions)    return;
-   if(barsSinceTrade < InpCooldownBars)         return;
+   if(CountPositions(-1) >= gMaxPos)            return;
+   if(barsSinceTrade < gCooldown)               return;
 
    if(OpenTrade(signal, atr))
       barsSinceTrade = 0;
@@ -215,7 +262,7 @@ int GetSignal(double &atr)
    if(hammer && (trendBull || htfBull))   bs += 2;
    if(bullMomentum)                       bs += 1;
    if(breakHigh)                          bs += 1;
-   if(rsi[1] > 50 && rsi[1] < InpRsiBuyMax) bs += 1;
+   if(rsi[1] > 50 && rsi[1] < gRsiBuyMax) bs += 1;
 
    //--- Skor SELL
    int ss = 0;
@@ -227,7 +274,7 @@ int GetSignal(double &atr)
    if(shootingStar && (trendBear || htfBear)) ss += 2;
    if(bearMomentum)                       ss += 1;
    if(breakLow)                           ss += 1;
-   if(rsi[1] < 50 && rsi[1] > InpRsiSellMin) ss += 1;
+   if(rsi[1] < 50 && rsi[1] > gRsiSellMin) ss += 1;
 
    lastBuyScore  = bs;
    lastSellScore = ss;
@@ -236,9 +283,9 @@ int GetSignal(double &atr)
                    bullMomentum ? "Bull Momentum" : bearMomentum ? "Bear Momentum" : "-";
 
    // Syarat wajib: arah EMA mesti selari & RSI tidak ekstrem
-   if(emaBull && rsi[1] < InpRsiBuyMax && bs >= InpMinScore && bs > ss)
+   if(emaBull && rsi[1] < gRsiBuyMax && bs >= gMinScore && bs > ss)
       return 1;
-   if(emaBear && rsi[1] > InpRsiSellMin && ss >= InpMinScore && ss > bs)
+   if(emaBear && rsi[1] > gRsiSellMin && ss >= gMinScore && ss > bs)
       return -1;
    return 0;
 }
@@ -499,10 +546,11 @@ void ShowStatus()
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
    double pct = dayStartEquity > 0 ? (eq - dayStartEquity) / dayStartEquity * 100.0 : 0;
    Comment("=== AI Scalper M1 (GOLD) ===\n",
+           "Mod         : ", gModeName, "\n",
            "Status      : ", dailyStopped ? "BERHENTI (had harian)" : "AKTIF", "\n",
-           "Skor BUY    : ", lastBuyScore, "  |  Skor SELL: ", lastSellScore, "  (min ", InpMinScore, ")\n",
+           "Skor BUY    : ", lastBuyScore, "  |  Skor SELL: ", lastSellScore, "  (min ", gMinScore, ")\n",
            "Corak candle: ", lastPattern, "\n",
-           "Posisi      : ", CountPositions(-1), " / ", InpMaxPositions, "\n",
+           "Posisi      : ", CountPositions(-1), " / ", gMaxPos, "\n",
            "Spread      : ", DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID), _Digits), "\n",
            "Sasaran     : $", DoubleToString(InpTpMinMoney, 2), " - $", DoubleToString(InpTpMaxMoney, 2), " / trade\n",
            "P/L hari ini: ", DoubleToString(pct, 2), "%");
