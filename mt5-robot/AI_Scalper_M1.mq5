@@ -5,7 +5,7 @@
 //|  AMARAN: Trading berisiko tinggi. Uji di akaun DEMO dahulu.      |
 //+------------------------------------------------------------------+
 #property copyright "AI Scalper M1"
-#property version   "3.20"
+#property version   "3.30"
 #property description "Scalper agresif M1 khas GOLD - untung $1-$5 setiap trade"
 
 #include <Trade\Trade.mqh>
@@ -89,6 +89,21 @@ double   dayStartEquity  = 0;
 bool     dailyStopped    = false;
 int      lastBuyScore    = 0, lastSellScore = 0;
 string   lastPattern     = "-";
+string   gBlock          = "Menunggu candle M1 pertama ditutup";   // sebab terkini tiada trade
+string   gBlockKey       = "";
+
+//+------------------------------------------------------------------+
+//| Rekod sebab tiada trade (panel + log bila sebab bertukar)         |
+//+------------------------------------------------------------------+
+void SetBlock(string key, string detail = "")
+{
+   gBlock = key + (detail == "" ? "" : " " + detail);
+   if(key != gBlockKey)
+   {
+      gBlockKey = key;
+      if(key != "") Print("Status: ", gBlock);
+   }
+}
 
 // Tetapan berkesan (ditentukan oleh mod)
 int      gMinScore    = 5;
@@ -403,8 +418,10 @@ void OnTick()
    ManagePositions();
    ShowStatus();
 
-   if(dailyStopped || !TradingAllowed() || LowEquity())
-      return;
+   if(dailyStopped) { SetBlock("Had rugi/untung harian dicapai - sambung esok"); return; }
+   string why = WhyNotAllowed();
+   if(why != "")    { SetBlock(why); return; }
+   if(LowEquity())  { SetBlock("Ekuiti bawah $" + DoubleToString(InpMinEquityStop, 2) + " - robot berhenti buka trade"); return; }
 
    // Analisis hanya sekali setiap candle baru ditutup
    datetime t = iTime(_Symbol, InpTF, 0);
@@ -419,14 +436,28 @@ void OnTick()
    if(signal != 0 && InpCloseOnReverse)
       ClosePositions(signal > 0 ? POSITION_TYPE_SELL : POSITION_TYPE_BUY);
 
-   if(signal == 0)                              return;
-   if(!SpreadOk())                              return;
-   if(!TimeOk())                                return;
-   if(CountPositions(-1) >= EffMaxPos())        return;
-   if(barsSinceTrade < gCooldown)               return;
+   if(signal == 0)
+   {
+      SetBlock("Tiada signal cukup kuat", "(skor BUY " + IntegerToString(lastBuyScore) + " / SELL " + IntegerToString(lastSellScore) +
+               ", perlu " + IntegerToString(EffMinScore()) + " + corak candle) - ini normal, robot menunggu");
+      return;
+   }
+   if(!SpreadOk())
+   {
+      SetBlock("Spread terlalu besar", "(" + DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID), _Digits) +
+               " > had " + DoubleToString(InpMaxSpreadPrice, 2) + ") - naikkan InpMaxSpreadPrice jika spread broker memang besar");
+      return;
+   }
+   if(!TimeOk())                         { SetBlock("Di luar waktu dagangan (penapis masa)"); return; }
+   if(CountPositions(-1) >= EffMaxPos()) { SetBlock("Maksimum posisi sudah dibuka", "(" + IntegerToString(EffMaxPos()) + ")"); return; }
+   if(barsSinceTrade < gCooldown)        { SetBlock("Menunggu cooldown selepas trade terakhir"); return; }
 
    if(OpenTrade(signal, atr))
+   {
       barsSinceTrade = 0;
+      SetBlock("", "");
+      gBlock = "Trade terakhir dibuka pada " + TimeToString(TimeCurrent(), TIME_MINUTES);
+   }
 }
 
 //+------------------------------------------------------------------+
@@ -540,6 +571,7 @@ bool OpenTrade(int dir, double atr)
    double lot = CalcLot(slDist, dir);
    if(lot <= 0)
    {
+      SetBlock("Margin tidak cukup untuk lot minimum - tambah modal / naikkan leverage");
       static datetime lastMarginWarn = 0;
       if(TimeCurrent() - lastMarginWarn >= 3600)
       {
@@ -565,14 +597,14 @@ bool OpenTrade(int dir, double atr)
    if(dl > 0 && dayStartEquity > 0)
    {
       double room = dayStartEquity * dl / 100.0 - (dayStartEquity - AccountInfoDouble(ACCOUNT_EQUITY));
-      if(room <= 0) return false;
+      if(room <= 0) { SetBlock("Tiada baki had rugi harian"); return false; }
       maxLoss = (maxLoss > 0) ? MathMin(maxLoss, room) : room;
    }
    // Jangan biar satu trade menjatuhkan ekuiti di bawah InpMinEquityStop
    if(InpMinEquityStop > 0)
    {
       double room2 = AccountInfoDouble(ACCOUNT_EQUITY) - InpMinEquityStop;
-      if(room2 <= 0) return false;
+      if(room2 <= 0) { SetBlock("Ekuiti terlalu hampir had berhenti"); return false; }
       maxLoss = (maxLoss > 0) ? MathMin(maxLoss, room2) : room2;
    }
    if(maxLoss > 0 && slDist * moneyPerUnit > maxLoss)
@@ -593,6 +625,7 @@ bool OpenTrade(int dir, double atr)
 
    if(tpDist < needTp || slDist < needSl)
    {
+      SetBlock("Trade dilangkau: lot terlalu besar / spread atau stops level broker terlalu besar untuk sasaran $");
       static datetime lastWarn = 0;
       if(TimeCurrent() - lastWarn >= 3600) // amaran sekali sejam sahaja
       {
@@ -631,6 +664,7 @@ bool OpenTrade(int dir, double atr)
       else
       {
          Print("Order gagal. Retcode: ", rc, " - ", trade.ResultRetcodeDescription());
+         SetBlock("Order ditolak broker", "(" + IntegerToString(rc) + " " + trade.ResultRetcodeDescription() + ")");
          return false;
       }
    }
@@ -833,12 +867,19 @@ void ClosePositions(long type)
 //+------------------------------------------------------------------+
 //| Semak sama ada dagangan dibenarkan (butang Algo Trading, simbol)  |
 //+------------------------------------------------------------------+
-bool TradingAllowed()
+string WhyNotAllowed()
 {
-   return TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) &&
-          MQLInfoInteger(MQL_TRADE_ALLOWED) &&
-          SymbolInfoInteger(_Symbol, SYMBOL_TRADE_MODE) == SYMBOL_TRADE_MODE_FULL;
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED))          return "TIADA SAMBUNGAN ke server broker (semak internet / login)";
+   if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))      return "Butang 'Algo Trading' di toolbar MT5 OFF - tekan sampai HIJAU";
+   if(!MQLInfoInteger(MQL_TRADE_ALLOWED))                return "'Allow Algo Trading' tidak ditanda - klik kanan carta > Expert List / tetapan robot > tab Common";
+   if(!AccountInfoInteger(ACCOUNT_TRADE_ALLOWED))        return "Akaun tidak benarkan trade (login guna INVESTOR password? guna password utama)";
+   if(!AccountInfoInteger(ACCOUNT_TRADE_EXPERT))         return "Broker TIDAK benarkan robot/EA pada akaun ini - hubungi broker";
+   if(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_MODE) != SYMBOL_TRADE_MODE_FULL)
+                                                         return "Pasaran gold TUTUP / simbol tidak boleh di-trade sekarang";
+   return "";
 }
+
+bool TradingAllowed() { return WhyNotAllowed() == ""; }
 
 //+------------------------------------------------------------------+
 bool LowEquity()
@@ -872,7 +913,7 @@ void ShowStatus()
    lastUpdate = now;
 
    string st = dailyStopped ? "BERHENTI (had harian)" :
-               !TradingAllowed() ? "TIDAK AKTIF - hidupkan Algo Trading / pasaran tutup" :
+               !TradingAllowed() ? "TIDAK AKTIF" :
                LowEquity() ? "BERHENTI - ekuiti terlalu rendah" : "AKTIF";
    string small = IsSmallAcct() ? "YA (1 posisi, rugi maks $" + DoubleToString(EffMaxLoss(), 2) + "/trade)" : "tidak";
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
@@ -880,6 +921,7 @@ void ShowStatus()
    Comment("=== AI Scalper M1 (GOLD) ===\n",
            "Mod         : ", gModeName, "\n",
            "Status      : ", st, "\n",
+           "Sebab/info  : ", gBlock, "\n",
            "Modal kecil : ", small, "\n",
            "Skor BUY    : ", lastBuyScore, "  |  Skor SELL: ", lastSellScore, "  (min ", EffMinScore(), ")\n",
            "Corak candle: ", lastPattern, "\n",

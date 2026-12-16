@@ -135,7 +135,15 @@ Cuba optimize `InpMinScore`, `InpSlAtrMult`, `InpTpAtrMult` dan `InpRiskPercent`
 
 | Masalah | Sebab / penyelesaian |
 |---|---|
-| Panel tunjuk "TIDAK AKTIF" | Butang **Algo Trading** belum hijau, "Allow Algo Trading" tidak ditanda, atau pasaran tutup |
+| Robot tidak trade langsung | Lihat baris **"Sebab/info"** pada panel di carta, atau tab **Experts** (mesej "Status: ..."). Ia menunjukkan sebab sebenar |
+| "Butang Algo Trading OFF" | Tekan butang **Algo Trading** di toolbar atas sehingga hijau. Semak juga **Tools → Options → Expert Advisors → Allow algorithmic trading** |
+| "Allow Algo Trading tidak ditanda" | Klik dua kali robot di carta (atau F7 pada carta) → tab **Common** → tanda **Allow Algo Trading** |
+| "Akaun tidak benarkan trade" | Anda login dengan **investor password** (baca sahaja). Login semula dengan password utama |
+| "Broker TIDAK benarkan robot" | Sesetengah jenis akaun tidak benarkan EA. Hubungi broker atau tukar jenis akaun |
+| "Spread terlalu besar" | Spread gold broker anda melebihi `InpMaxSpreadPrice` (0.40). Naikkan kepada 0.60–0.80 untuk akaun Standard |
+| "Pasaran gold TUTUP" | Hujung minggu, cuti, atau waktu rehat harian broker |
+| Robot hilang dari carta + Alert "hanya untuk GOLD" | Robot dipasang pada carta selain XAUUSD/GOLD |
+| "Tiada signal cukup kuat" | Ini normal. Robot sedang menunggu setup yang memenuhi syarat |
 | Alert "lot terlalu besar" | Sasaran $5 dengan lot besar = pergerakan harga terlalu kecil (kurang daripada spread). Kecilkan lot atau naikkan `InpTpMaxMoney` |
 | Mesej "Langkau trade" dalam tab Experts | Broker ada stops level / spread besar. Robot sudah cuba besarkan TP sehingga had $; jika masih tak cukup, kecilkan lot |
 | Hanya 1 posisi dibuka | Akaun jenis **Netting**. Robot automatik hadkan kepada 1 posisi. Guna akaun Hedging untuk banyak posisi |

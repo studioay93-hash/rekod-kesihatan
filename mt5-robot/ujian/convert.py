@@ -16,6 +16,7 @@ protos=[]
 for m in re.finditer(r'^(int|double|bool|void|string)\s+(\w+)\(([^)]*)\)',code,flags=re.M):
     protos.append('%s %s(%s);'%(m.group(1),m.group(2),m.group(3)))
 # insert prototypes after globals block (before first function) -> simplest: after the '#define PAT_BARS' arrays
+code=re.sub(r'^((?:int|double|bool|void|string)\s+\w+\()([^)]*=[^)]*)\)', lambda m: m.group(1)+re.sub(r'\s*=\s*[^,]+','',m.group(2))+')', code, flags=re.M)
 idx=code.index('double Body(int i)')
 code=code[:idx]+'\n'.join(protos)+'\n'+code[idx:]
 print('#include "mql5stub.h"\n'+code)

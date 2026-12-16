@@ -30,8 +30,9 @@ enum SID { SYMBOL_ASK, SYMBOL_BID, SYMBOL_VOLUME_MIN, SYMBOL_VOLUME_MAX, SYMBOL_
 enum SII { SYMBOL_TRADE_STOPS_LEVEL, SYMBOL_TRADE_FREEZE_LEVEL, SYMBOL_TRADE_MODE };
 const long SYMBOL_TRADE_MODE_FULL = 4;
 enum AID { ACCOUNT_EQUITY, ACCOUNT_BALANCE, ACCOUNT_MARGIN_FREE };
-enum AII { ACCOUNT_MARGIN_MODE, ACCOUNT_LEVERAGE };
-enum TII { TERMINAL_TRADE_ALLOWED };
+enum AII { ACCOUNT_MARGIN_MODE, ACCOUNT_LEVERAGE, ACCOUNT_TRADE_ALLOWED, ACCOUNT_TRADE_EXPERT };
+enum TII { TERMINAL_TRADE_ALLOWED, TERMINAL_CONNECTED };
+long ALGO_ON = getenv("ALGO_OFF") ? 0 : 1;
 enum MII { MQL_TRADE_ALLOWED };
 enum PS { POSITION_SYMBOL };
 enum PI { POSITION_MAGIC, POSITION_TYPE };
@@ -143,8 +144,8 @@ double SymbolInfoDouble(string, SID id) {
 long SymbolInfoInteger(string, SII id) { if(id == SYMBOL_TRADE_MODE) return SYMBOL_TRADE_MODE_FULL; return SIM_STOPS_LEVEL; }
 bool SymbolInfoTick(string, MqlTick& t) { t.time = curTime; t.bid = Bid(); t.ask = Ask(); t.last = Bid(); t.volume = 1; return true; }
 double AccountInfoDouble(AID id) { if(id == ACCOUNT_EQUITY) return Equity(); if(id == ACCOUNT_BALANCE) return gBalance; return Equity() - UsedMargin(); }
-long AccountInfoInteger(AII id) { return id == ACCOUNT_LEVERAGE ? (long)LEV : gMarginMode; }
-long TerminalInfoInteger(TII) { return 1; }
+long AccountInfoInteger(AII id) { if(id == ACCOUNT_TRADE_ALLOWED || id == ACCOUNT_TRADE_EXPERT) return 1; return id == ACCOUNT_LEVERAGE ? (long)LEV : gMarginMode; }
+long TerminalInfoInteger(TII id) { return id == TERMINAL_TRADE_ALLOWED ? ALGO_ON : 1; }
 long MQLInfoInteger(MII) { return 1; }
 bool OrderCalcMargin(ENUM_ORDER_TYPE, string, double lot, double price, double& m) { m = lot * 100 * price / LEV; return true; }
 int PositionsTotal() { return (int)positions.size(); }
@@ -175,6 +176,8 @@ template<class... A> void Comment(const A&... a) { std::ostringstream o; _cat(o,
 int GetLastError() { return 0; }
 uint GetTickCount() { return (uint)(curTime * 1000); }
 void Sleep(int) {}
+enum { TIME_MINUTES = 2 };
+string TimeToString(datetime t, int) { char b[32]; time_t tt=(time_t)t; struct tm g; gmtime_r(&tt,&g); strftime(b,32,"%Y.%m.%d %H:%M",&g); return b; }
 bool StringToUpper(string& s) { for(auto& c : s) c = toupper(c); return true; }
 int StringFind(const string& s, const string& f) { auto p = s.find(f); return p == string::npos ? -1 : (int)p; }
 string IntegerToString(long v) { return std::to_string(v); }
