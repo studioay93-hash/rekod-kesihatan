@@ -21,15 +21,44 @@ Kalau lot dinaikkan ke 0.05, sasaran $5 dicapai hanya dengan pergerakan $1.00.
 
 Pilih dalam tetapan `InpMode` (tab **Inputs** semasa pasang robot):
 
-| Mod | Skor minimum | Maks posisi | Tunggu selepas entry | Had RSI (BUY/SELL) | Sifat |
-|---|---|---|---|---|---|
-| **Normal** | 6 | 2 | 3 candle | 70 / 30 | Lebih selektif, kurang trade |
-| **Agresif** (default) | 5 | 3 | 1 candle | 75 / 25 | Kerap trade semasa trend |
-| **Sangat Agresif** | 3 | 5 | 0 (boleh masuk setiap candle) | 80 / 20 | Sangat kerap, lebih banyak signal palsu |
-| **Custom** | ikut `InpMinScore` | ikut `InpMaxPositions` | ikut `InpCooldownBars` | ikut `InpRsiBuyMax` / `InpRsiSellMin` | Tetapan manual anda |
+| Mod | Skor minimum | Maks posisi | Tunggu selepas entry | Had RSI (BUY/SELL) | Corak minimum | Sifat |
+|---|---|---|---|---|---|---|
+| **Normal** | 6 | 2 | 3 candle | 70 / 30 | 2 | Lebih selektif, kurang trade |
+| **Agresif** (default) | 5 | 3 | 1 candle | 75 / 25 | 1 | Kerap trade semasa trend |
+| **Sangat Agresif** | 3 | 5 | 0 (boleh masuk setiap candle) | 80 / 20 | 1 | Sangat kerap, lebih banyak signal palsu |
+| **Custom** | ikut `InpMinScore` | ikut `InpMaxPositions` | ikut `InpCooldownBars` | ikut `InpRsiBuyMax` / `InpRsiSellMin` | ikut `InpMinPatternWeight` | Tetapan manual anda |
 
 Mod **tidak mengubah saiz lot atau sasaran $1–$5**. Tetapan wang tetap dikawal oleh `InpFixedLot`, `InpTpMinMoney`, `InpTpMaxMoney` dan `InpMaxLossMoney`.
 Dalam mod Sangat Agresif dengan 5 posisi, kerugian serentak boleh mencapai 5 × `InpMaxLossMoney` (default $25), jadi pastikan had rugi harian sesuai dengan saiz akaun.
+
+## Corak candle yang dibaca (26 corak)
+
+Robot membaca candle yang sudah tutup sahaja, dan **mengambil kira konteks**: corak pembalikan BUY hanya dikira selepas harga turun, dan corak SELL hanya selepas harga naik.
+
+| Jenis | Corak BUY | Corak SELL | Kekuatan |
+|---|---|---|---|
+| 1 candle | Hammer | Shooting Star | 2 |
+| 1 candle | Inverted Hammer, Dragonfly Doji | Hanging Man, Gravestone Doji | 1 |
+| 1 candle | Bullish Marubozu | Bearish Marubozu | 2 |
+| 1 candle | Bull Momentum | Bear Momentum | 1 |
+| 2 candle | Bullish Engulfing | Bearish Engulfing | 2 (3 selepas trend berlawanan) |
+| 2 candle | Piercing Line | Dark Cloud Cover | 2 |
+| 2 candle | Bullish Harami / Harami Cross | Bearish Harami / Harami Cross | 1 / 2 |
+| 2 candle | Tweezer Bottom | Tweezer Top | 2 |
+| 2 candle | Bullish Kicker | Bearish Kicker | 3 |
+| 3 candle | Morning Star / Morning Doji Star | Evening Star / Evening Doji Star | 3 |
+| 3 candle | Three White Soldiers | Three Black Crows | 3 |
+| 3 candle | Three Inside Up | Three Inside Down | 3 |
+| 3 candle | Three Outside Up | Three Outside Down | 3 |
+| 5 candle | Rising Three Methods | Falling Three Methods | 3 |
+| Neutral | Doji, Long-legged Doji, Spinning Top: tanda ragu-ragu, tiada mata | | |
+
+Jumlah kekuatan semua corak yang dikesan pada satu candle (maksimum 4 mata) ditambah ke skor.
+Nama corak dipaparkan pada carta (hijau = BUY, merah = SELL) dan di panel status.
+
+**Penapis corak:**
+- Entry **wajib** disokong corak candle searah, dengan kekuatan minimum ikut mod (Normal = 2, Agresif / Sangat Agresif = 1).
+- Jika ada corak kuat (kekuatan 2 atau lebih) dalam arah bertentangan, entry dibatalkan (`InpBlockOpposite`).
 
 ## Cara robot membuat keputusan
 
@@ -41,14 +70,11 @@ Setiap kali candle M1 ditutup, robot mengira **skor BUY** dan **skor SELL**:
 | Trend timeframe tinggi (M5 EMA 50) selari | +1 |
 | EMA 9 di atas/bawah EMA 21 | +1 |
 | EMA 9 baru silang EMA 21 | +2 |
-| Bullish / Bearish Engulfing | +2 |
-| Hammer / Shooting Star yang searah trend | +2 |
-| Candle momentum kuat (body besar) | +1 |
+| Corak candle (jumlah kekuatan, maks 4) | +1 hingga +4 |
 | Tutup melepasi high/low candle sebelumnya | +1 |
 | RSI menyokong (bukan overbought/oversold) | +1 |
 
-Robot masuk trade jika skor ≥ skor minimum mod yang dipilih (Agresif = 5) dan arah EMA 9/21 selari.
-**Nilai lebih rendah = lebih agresif** (lebih banyak trade, lebih banyak signal palsu).
+Robot masuk trade jika: skor ≥ skor minimum mod, arah EMA 9/21 selari, corak candle menyokong, dan tiada corak kuat bertentangan.
 
 ## Ciri-ciri
 - TP dalam dolar ($1–$5) dan SL berdasarkan ATR dengan had rugi dalam dolar

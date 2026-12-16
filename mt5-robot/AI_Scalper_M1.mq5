@@ -5,7 +5,7 @@
 //|  AMARAN: Trading berisiko tinggi. Uji di akaun DEMO dahulu.      |
 //+------------------------------------------------------------------+
 #property copyright "AI Scalper M1"
-#property version   "2.10"
+#property version   "3.00"
 #property description "Scalper agresif M1 khas GOLD - untung $1-$5 setiap trade"
 
 #include <Trade\Trade.mqh>
@@ -47,6 +47,11 @@ input int    InpAtrPeriod            = 14;     // Tempoh ATR
 input int    InpMinScore             = 5;      // [Custom] Skor minimum masuk (rendah = lebih agresif, 3-12)
 input bool   InpCloseOnReverse       = true;   // Tutup posisi lawan bila signal berbalik
 input int    InpCooldownBars         = 1;      // [Custom] Bar menunggu selepas setiap entry
+input int    InpMinPatternWeight     = 1;      // [Custom] Kekuatan corak candle minimum (0 = tidak wajib)
+
+input group "=== Corak Candle ==="
+input bool   InpBlockOpposite        = true;   // Batal entry jika ada corak kuat arah bertentangan
+input bool   InpShowPatterns         = true;   // Papar nama corak candle pada carta
 
 input group "=== Sasaran Untung ($) / Stop Loss ==="
 input double InpTpMinMoney           = 1.0;    // Untung minimum setiap trade ($)
@@ -84,6 +89,162 @@ int      gCooldown    = 1;
 double   gRsiBuyMax   = 75.0;
 double   gRsiSellMin  = 25.0;
 string   gModeName    = "";
+int      gMinPatW     = 1;
+
+//=== PENGESAN CORAK CANDLE ==========================================
+// Indeks siri: [1] = candle terakhir yang tutup, [2] = sebelumnya, dst.
+#define PAT_BARS 16
+double gO[PAT_BARS], gH[PAT_BARS], gL[PAT_BARS], gC[PAT_BARS];
+double gAvgBody = 0, gAtr = 0;
+int    gBullW = 0, gBearW = 0;
+string gBullNames = "", gBearNames = "", gNeutral = "";
+
+double Body(int i)    { return MathAbs(gC[i] - gO[i]); }
+double Rng(int i)     { return gH[i] - gL[i]; }
+double UpW(int i)     { return gH[i] - MathMax(gO[i], gC[i]); }
+double LoW(int i)     { return MathMin(gO[i], gC[i]) - gL[i]; }
+double Mid(int i)     { return (gO[i] + gC[i]) / 2.0; }
+bool   IsBull(int i)  { return gC[i] > gO[i]; }
+bool   IsBear(int i)  { return gC[i] < gO[i]; }
+bool   IsLong(int i)  { return Body(i) >= MathMax(1.2 * gAvgBody, 0.4 * gAtr); }
+bool   IsSmall(int i) { return Body(i) <= 0.6 * gAvgBody; }
+bool   IsDoji(int i)  { return Rng(i) > 0 && Body(i) <= 0.1 * Rng(i); }
+bool   PriorDown(int s) { return gC[s] < gC[s + 3]; } // harga turun sebelum corak
+bool   PriorUp(int s)   { return gC[s] > gC[s + 3]; } // harga naik sebelum corak
+bool   BodyInside(int inner, int outer)
+{
+   return MathMax(gO[inner], gC[inner]) <= MathMax(gO[outer], gC[outer]) &&
+          MathMin(gO[inner], gC[inner]) >= MathMin(gO[outer], gC[outer]);
+}
+
+void AddBull(string name, int w) { gBullW += w; gBullNames += (gBullNames == "" ? "" : ", ") + name; }
+void AddBear(string name, int w) { gBearW += w; gBearNames += (gBearNames == "" ? "" : ", ") + name; }
+
+//+------------------------------------------------------------------+
+//| Kesan semua corak candle utama (1, 2, 3 dan 5 candle)             |
+//| Kekuatan: 1 = lemah, 2 = sederhana, 3 = kuat                      |
+//+------------------------------------------------------------------+
+void DetectPatterns()
+{
+   gBullW = 0; gBearW = 0; gBullNames = ""; gBearNames = ""; gNeutral = "";
+   double r1 = Rng(1), b1 = Body(1);
+   if(r1 <= 0 || gAtr <= 0) return;
+
+   //--- 1 CANDLE (abaikan candle terlalu kecil)
+   if(r1 >= 0.3 * gAtr)
+   {
+      if(IsDoji(1))
+      {
+         if(LoW(1) >= 0.6 * r1 && UpW(1) <= 0.1 * r1 && PriorDown(2))      AddBull("Dragonfly Doji", 1);
+         else if(UpW(1) >= 0.6 * r1 && LoW(1) <= 0.1 * r1 && PriorUp(2))   AddBear("Gravestone Doji", 1);
+         else gNeutral = (LoW(1) >= 0.3 * r1 && UpW(1) >= 0.3 * r1) ? "Long-legged Doji" : "Doji";
+      }
+      else
+      {
+         bool lowerPin = LoW(1) >= 2.0 * b1 && UpW(1) <= 0.15 * r1;
+         bool upperPin = UpW(1) >= 2.0 * b1 && LoW(1) <= 0.15 * r1;
+         if(lowerPin && PriorDown(2))      AddBull("Hammer", 2);
+         else if(lowerPin && PriorUp(2))   AddBear("Hanging Man", 1);
+         if(upperPin && PriorUp(2))        AddBear("Shooting Star", 2);
+         else if(upperPin && PriorDown(2)) AddBull("Inverted Hammer", 1);
+
+         if(b1 >= 0.9 * r1 && IsLong(1))
+         {
+            if(IsBull(1)) AddBull("Bullish Marubozu", 2); else AddBear("Bearish Marubozu", 2);
+         }
+         else if(b1 >= 0.6 * r1 && b1 >= 0.5 * gAtr)
+         {
+            if(IsBull(1)) AddBull("Bull Momentum", 1); else AddBear("Bear Momentum", 1);
+         }
+         else if(b1 <= 0.3 * r1 && UpW(1) >= 0.3 * r1 && LoW(1) >= 0.3 * r1)
+            gNeutral = "Spinning Top";
+      }
+   }
+
+   //--- 2 CANDLE
+   if(IsBear(2) && IsBull(1) && gC[1] >= gO[2] && gO[1] <= gC[2] && b1 > Body(2))
+      AddBull("Bullish Engulfing", PriorDown(3) ? 3 : 2);
+   if(IsBull(2) && IsBear(1) && gC[1] <= gO[2] && gO[1] >= gC[2] && b1 > Body(2))
+      AddBear("Bearish Engulfing", PriorUp(3) ? 3 : 2);
+
+   if(IsBear(2) && IsLong(2) && IsBull(1) && gO[1] <= gC[2] && gC[1] > Mid(2) && gC[1] < gO[2] && PriorDown(3))
+      AddBull("Piercing Line", 2);
+   if(IsBull(2) && IsLong(2) && IsBear(1) && gO[1] >= gC[2] && gC[1] < Mid(2) && gC[1] > gO[2] && PriorUp(3))
+      AddBear("Dark Cloud Cover", 2);
+
+   bool harami = BodyInside(1, 2) && b1 <= 0.5 * Body(2);
+   if(IsBear(2) && IsLong(2) && harami && PriorDown(3))
+   {
+      if(IsDoji(1)) AddBull("Bullish Harami Cross", 2);
+      else if(IsBull(1)) AddBull("Bullish Harami", 1);
+   }
+   if(IsBull(2) && IsLong(2) && harami && PriorUp(3))
+   {
+      if(IsDoji(1)) AddBear("Bearish Harami Cross", 2);
+      else if(IsBear(1)) AddBear("Bearish Harami", 1);
+   }
+
+   double tol = 0.05 * gAtr;
+   if(IsBear(2) && IsBull(1) && MathAbs(gL[1] - gL[2]) <= tol && PriorDown(3)) AddBull("Tweezer Bottom", 2);
+   if(IsBull(2) && IsBear(1) && MathAbs(gH[1] - gH[2]) <= tol && PriorUp(3))   AddBear("Tweezer Top", 2);
+
+   if(IsBear(2) && IsBull(1) && IsLong(1) && gO[1] > gO[2]) AddBull("Bullish Kicker", 3);
+   if(IsBull(2) && IsBear(1) && IsLong(1) && gO[1] < gO[2]) AddBear("Bearish Kicker", 3);
+
+   //--- 3 CANDLE
+   bool star2 = IsSmall(2) || IsDoji(2);
+   if(IsBear(3) && IsLong(3) && star2 && IsBull(1) && gC[1] > Mid(3) && PriorDown(4))
+      AddBull(IsDoji(2) ? "Morning Doji Star" : "Morning Star", 3);
+   if(IsBull(3) && IsLong(3) && star2 && IsBear(1) && gC[1] < Mid(3) && PriorUp(4))
+      AddBear(IsDoji(2) ? "Evening Doji Star" : "Evening Star", 3);
+
+   bool soldiers = true, crows = true;
+   for(int i = 1; i <= 3; i++)
+   {
+      if(!(IsBull(i) && Body(i) >= 0.5 * gAvgBody && UpW(i) <= 0.35 * Body(i))) soldiers = false;
+      if(!(IsBear(i) && Body(i) >= 0.5 * gAvgBody && LoW(i) <= 0.35 * Body(i))) crows = false;
+   }
+   if(soldiers && gC[1] > gC[2] && gC[2] > gC[3] && gO[1] >= gO[2] && gO[2] >= gO[3])
+      AddBull("Three White Soldiers", 3);
+   if(crows && gC[1] < gC[2] && gC[2] < gC[3] && gO[1] <= gO[2] && gO[2] <= gO[3])
+      AddBear("Three Black Crows", 3);
+
+   bool inside32 = BodyInside(2, 3) && Body(2) <= 0.6 * Body(3);
+   if(IsBear(3) && IsLong(3) && IsBull(2) && inside32 && IsBull(1) && gC[1] > gO[3]) AddBull("Three Inside Up", 3);
+   if(IsBull(3) && IsLong(3) && IsBear(2) && inside32 && IsBear(1) && gC[1] < gO[3]) AddBear("Three Inside Down", 3);
+
+   if(IsBear(3) && IsBull(2) && gC[2] >= gO[3] && gO[2] <= gC[3] && Body(2) > Body(3) && IsBull(1) && gC[1] > gC[2])
+      AddBull("Three Outside Up", 3);
+   if(IsBull(3) && IsBear(2) && gC[2] <= gO[3] && gO[2] >= gC[3] && Body(2) > Body(3) && IsBear(1) && gC[1] < gC[2])
+      AddBear("Three Outside Down", 3);
+
+   //--- 5 CANDLE
+   bool contained = true;
+   for(int i = 2; i <= 4; i++)
+      if(!(gH[i] <= gH[5] && gL[i] >= gL[5] && IsSmall(i))) contained = false;
+   if(contained && IsBull(5) && IsLong(5) && IsBull(1) && IsLong(1) && gC[1] > gC[5]) AddBull("Rising Three Methods", 3);
+   if(contained && IsBear(5) && IsLong(5) && IsBear(1) && IsLong(1) && gC[1] < gC[5]) AddBear("Falling Three Methods", 3);
+}
+
+//+------------------------------------------------------------------+
+void DrawPatternLabel(datetime t)
+{
+   if(!InpShowPatterns || (gBullW == 0 && gBearW == 0)) return;
+   bool   bull  = gBullW >= gBearW;
+   string text  = bull ? gBullNames : gBearNames;
+   string name  = "AIS_" + IntegerToString((long)t);
+   double price = bull ? gL[1] - 0.3 * gAtr : gH[1] + 0.3 * gAtr;
+   ObjectDelete(0, name);
+   if(ObjectCreate(0, name, OBJ_TEXT, 0, t, price))
+   {
+      ObjectSetString(0, name, OBJPROP_TEXT, (bull ? "BUY: " : "SELL: ") + text);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, bull ? clrLime : clrRed);
+      ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 7);
+      ObjectSetInteger(0, name, OBJPROP_ANCHOR, bull ? ANCHOR_UPPER : ANCHOR_LOWER);
+      ObjectSetDouble(0, name, OBJPROP_ANGLE, 90.0);
+      ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   }
+}
 
 //+------------------------------------------------------------------+
 void ApplyMode()
@@ -91,20 +252,20 @@ void ApplyMode()
    switch(InpMode)
    {
       case MOD_NORMAL:
-         gMinScore = 6; gMaxPos = 2; gCooldown = 3; gRsiBuyMax = 70; gRsiSellMin = 30;
+         gMinScore = 6; gMaxPos = 2; gCooldown = 3; gRsiBuyMax = 70; gRsiSellMin = 30; gMinPatW = 2;
          gModeName = "NORMAL";
          break;
       case MOD_AGRESIF:
-         gMinScore = 5; gMaxPos = 3; gCooldown = 1; gRsiBuyMax = 75; gRsiSellMin = 25;
+         gMinScore = 5; gMaxPos = 3; gCooldown = 1; gRsiBuyMax = 75; gRsiSellMin = 25; gMinPatW = 1;
          gModeName = "AGRESIF";
          break;
       case MOD_SANGAT_AGRESIF:
-         gMinScore = 3; gMaxPos = 5; gCooldown = 0; gRsiBuyMax = 80; gRsiSellMin = 20;
+         gMinScore = 3; gMaxPos = 5; gCooldown = 0; gRsiBuyMax = 80; gRsiSellMin = 20; gMinPatW = 1;
          gModeName = "SANGAT AGRESIF";
          break;
       default:
          gMinScore = InpMinScore; gMaxPos = InpMaxPositions; gCooldown = InpCooldownBars;
-         gRsiBuyMax = InpRsiBuyMax; gRsiSellMin = InpRsiSellMin;
+         gRsiBuyMax = InpRsiBuyMax; gRsiSellMin = InpRsiSellMin; gMinPatW = InpMinPatternWeight;
          gModeName = "CUSTOM";
          break;
    }
@@ -160,6 +321,7 @@ void OnDeinit(const int reason)
    IndicatorRelease(hHtfEma);
    IndicatorRelease(hRsi);
    IndicatorRelease(hAtr);
+   ObjectsDeleteAll(0, "AIS_");
    Comment("");
 }
 
@@ -211,7 +373,7 @@ int GetSignal(double &atr)
    ArraySetAsSeries(atrb, true);
    ArraySetAsSeries(htf, true);
 
-   if(CopyRates(_Symbol, InpTF, 0, 5, r) < 5)       return 0;
+   if(CopyRates(_Symbol, InpTF, 0, PAT_BARS, r) < PAT_BARS) return 0;
    if(CopyBuffer(hEmaFast, 0, 0, 4, ef) < 4)        return 0;
    if(CopyBuffer(hEmaSlow, 0, 0, 4, es) < 4)        return 0;
    if(CopyBuffer(hEmaTrend, 0, 0, 4, et) < 4)       return 0;
@@ -223,24 +385,23 @@ int GetSignal(double &atr)
    atr = atrb[1];
    if(atr <= 0 || htfClose <= 0) return 0;
 
-   // Candle [1] = candle terakhir yang sudah tutup, [2] = sebelumnya
-   double o1 = r[1].open, c1 = r[1].close, h1 = r[1].high, l1 = r[1].low;
-   double o2 = r[2].open, c2 = r[2].close, h2 = r[2].high, l2 = r[2].low;
-   double range1 = h1 - l1;
-   if(range1 <= 0) return 0;
-   double body1  = MathAbs(c1 - o1);
-   double upper1 = h1 - MathMax(o1, c1);
-   double lower1 = MathMin(o1, c1) - l1;
+   // Salin data candle untuk pengesan corak
+   for(int i = 0; i < PAT_BARS; i++)
+   {
+      gO[i] = r[i].open; gH[i] = r[i].high; gL[i] = r[i].low; gC[i] = r[i].close;
+   }
+   gAtr = atr;
+   gAvgBody = 0;
+   for(int i = 1; i <= 10; i++) gAvgBody += Body(i);
+   gAvgBody /= 10.0;
+   if(Rng(1) <= 0) return 0;
 
-   //--- Corak candle
-   bool bullEngulf   = (c1 > o1 && c2 < o2 && c1 >= o2 && o1 <= c2);
-   bool bearEngulf   = (c1 < o1 && c2 > o2 && c1 <= o2 && o1 >= c2);
-   bool hammer       = (lower1 >= 0.55 * range1 && body1 <= 0.35 * range1);
-   bool shootingStar = (upper1 >= 0.55 * range1 && body1 <= 0.35 * range1);
-   bool bullMomentum = (c1 > o1 && body1 >= 0.6 * range1 && body1 >= 0.5 * atr);
-   bool bearMomentum = (c1 < o1 && body1 >= 0.6 * range1 && body1 >= 0.5 * atr);
-   bool breakHigh    = (c1 > h2);
-   bool breakLow     = (c1 < l2);
+   DetectPatterns();
+   DrawPatternLabel(r[1].time);
+
+   double c1 = gC[1];
+   bool breakHigh = (c1 > gH[2]);
+   bool breakLow  = (c1 < gL[2]);
 
    //--- Trend
    bool emaBull   = ef[1] > es[1];
@@ -258,9 +419,7 @@ int GetSignal(double &atr)
    if(htfBull)                            bs += 1;
    if(emaBull)                            bs += 1;
    if(crossUp)                            bs += 2;
-   if(bullEngulf)                         bs += 2;
-   if(hammer && (trendBull || htfBull))   bs += 2;
-   if(bullMomentum)                       bs += 1;
+   bs += MathMin(gBullW, 4);              // corak candle (maks 4 mata)
    if(breakHigh)                          bs += 1;
    if(rsi[1] > 50 && rsi[1] < gRsiBuyMax) bs += 1;
 
@@ -270,22 +429,28 @@ int GetSignal(double &atr)
    if(htfBear)                            ss += 1;
    if(emaBear)                            ss += 1;
    if(crossDown)                          ss += 2;
-   if(bearEngulf)                         ss += 2;
-   if(shootingStar && (trendBear || htfBear)) ss += 2;
-   if(bearMomentum)                       ss += 1;
+   ss += MathMin(gBearW, 4);              // corak candle (maks 4 mata)
    if(breakLow)                           ss += 1;
    if(rsi[1] < 50 && rsi[1] > gRsiSellMin) ss += 1;
 
    lastBuyScore  = bs;
    lastSellScore = ss;
-   lastPattern   = bullEngulf ? "Bullish Engulfing" : bearEngulf ? "Bearish Engulfing" :
-                   hammer ? "Hammer/Pin bar" : shootingStar ? "Shooting Star" :
-                   bullMomentum ? "Bull Momentum" : bearMomentum ? "Bear Momentum" : "-";
+   lastPattern   = "";
+   if(gBullNames != "") lastPattern += "BUY: " + gBullNames + " (" + IntegerToString(gBullW) + ") ";
+   if(gBearNames != "") lastPattern += "SELL: " + gBearNames + " (" + IntegerToString(gBearW) + ") ";
+   if(gNeutral   != "") lastPattern += "[" + gNeutral + " - ragu-ragu]";
+   if(lastPattern == "") lastPattern = "-";
 
-   // Syarat wajib: arah EMA mesti selari & RSI tidak ekstrem
-   if(emaBull && rsi[1] < gRsiBuyMax && bs >= gMinScore && bs > ss)
+   // Syarat corak: kekuatan minimum & tiada corak kuat bertentangan
+   bool patBuyOk  = gBullW >= gMinPatW && (gMinPatW <= 0 || gBullW > gBearW);
+   bool patSellOk = gBearW >= gMinPatW && (gMinPatW <= 0 || gBearW > gBullW);
+   if(InpBlockOpposite && gBearW >= 2) patBuyOk  = false;
+   if(InpBlockOpposite && gBullW >= 2) patSellOk = false;
+
+   // Syarat wajib: arah EMA selari, RSI tidak ekstrem, corak candle menyokong
+   if(emaBull && rsi[1] < gRsiBuyMax && patBuyOk && bs >= gMinScore && bs > ss)
       return 1;
-   if(emaBear && rsi[1] > gRsiSellMin && ss >= gMinScore && ss > bs)
+   if(emaBear && rsi[1] > gRsiSellMin && patSellOk && ss >= gMinScore && ss > bs)
       return -1;
    return 0;
 }
