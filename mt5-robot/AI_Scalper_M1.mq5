@@ -1,23 +1,25 @@
 //+------------------------------------------------------------------+
 //|                                              AI_Scalper_M1.mq5   |
-//|  Robot scalping agresif M1: analisis candle + trend + skor       |
+//|  Robot scalping agresif M1 khas GOLD (XAUUSD)                     |
+//|  Untung setiap trade: $1 - $5 (ikut volatiliti ATR)               |
 //|  AMARAN: Trading berisiko tinggi. Uji di akaun DEMO dahulu.      |
 //+------------------------------------------------------------------+
 #property copyright "AI Scalper M1"
-#property version   "1.00"
-#property description "Scalper agresif M1 - EMA trend, HTF filter, corak candle, RSI, ATR SL/TP"
+#property version   "2.00"
+#property description "Scalper agresif M1 khas GOLD - untung $1-$5 setiap trade"
 
 #include <Trade\Trade.mqh>
 
 //=== INPUT ==========================================================
 input group "=== Pengurusan Risiko ==="
-input bool   InpUseRiskPercent       = true;   // Guna lot ikut % risiko
+input bool   InpUseRiskPercent       = false;  // Guna lot ikut % risiko (false = lot tetap)
 input double InpRiskPercent          = 1.0;    // Risiko setiap trade (% ekuiti)
-input double InpFixedLot             = 0.01;   // Lot tetap (jika risiko % off)
+input double InpFixedLot             = 0.01;   // Lot tetap
+input double InpMaxLossMoney         = 5.0;    // Rugi maksimum setiap trade ($) - had SL
 input double InpMaxDailyLossPct      = 5.0;    // Had rugi harian % (0 = off)
 input double InpDailyTargetPct       = 0.0;    // Sasaran untung harian % (0 = off)
 input int    InpMaxPositions         = 3;      // Maksimum posisi terbuka serentak
-input int    InpMaxSpreadPoints      = 30;     // Spread maksimum (points)
+input double InpMaxSpreadPrice       = 0.40;   // Spread maksimum (harga gold, cth 0.40 = 40 sen)
 
 input group "=== Strategi (Trend + Candle) ==="
 input ENUM_TIMEFRAMES InpTF          = PERIOD_M1; // Timeframe dagangan
@@ -34,13 +36,13 @@ input int    InpMinScore             = 5;      // Skor minimum masuk (rendah = l
 input bool   InpCloseOnReverse       = true;   // Tutup posisi lawan bila signal berbalik
 input int    InpCooldownBars         = 1;      // Bar menunggu selepas setiap entry
 
-input group "=== Stop Loss / Take Profit ==="
-input double InpSlAtrMult            = 1.5;    // SL = ATR x
-input double InpTpAtrMult            = 2.0;    // TP = ATR x
+input group "=== Sasaran Untung ($) / Stop Loss ==="
+input double InpTpMinMoney           = 1.0;    // Untung minimum setiap trade ($)
+input double InpTpMaxMoney           = 5.0;    // Untung maksimum setiap trade ($)
+input double InpTpAtrMult            = 1.0;    // Saiz TP asal = ATR x (kemudian dihadkan $min-$max)
+input double InpSlAtrMult            = 1.5;    // SL = ATR x (dihadkan oleh InpMaxLossMoney)
 input bool   InpUseBreakeven         = true;   // Guna breakeven
-input double InpBeTriggerAtr         = 0.8;    // Breakeven bila untung >= ATR x
-input bool   InpUseTrailing          = true;   // Guna trailing stop
-input double InpTrailAtr             = 1.0;    // Jarak trailing = ATR x
+input double InpBePercent            = 60.0;   // Breakeven bila untung capai % sasaran
 
 input group "=== Penapis Masa (waktu server) ==="
 input bool   InpUseTimeFilter        = false;  // Guna penapis masa
@@ -66,6 +68,19 @@ string   lastPattern     = "-";
 //+------------------------------------------------------------------+
 int OnInit()
 {
+   string sym = _Symbol;
+   StringToUpper(sym);
+   if(StringFind(sym, "XAU") < 0 && StringFind(sym, "GOLD") < 0)
+   {
+      Alert("AI Scalper M1 hanya untuk GOLD (XAUUSD). Simbol semasa: ", _Symbol);
+      return INIT_PARAMETERS_INCORRECT;
+   }
+   if(InpTpMinMoney <= 0 || InpTpMaxMoney < InpTpMinMoney)
+   {
+      Alert("Tetapan untung tidak sah: InpTpMinMoney mesti > 0 dan <= InpTpMaxMoney");
+      return INIT_PARAMETERS_INCORRECT;
+   }
+
    hEmaFast  = iMA(_Symbol, InpTF, InpEmaFast, 0, MODE_EMA, PRICE_CLOSE);
    hEmaSlow  = iMA(_Symbol, InpTF, InpEmaSlow, 0, MODE_EMA, PRICE_CLOSE);
    hEmaTrend = iMA(_Symbol, InpTF, InpEmaTrend, 0, MODE_EMA, PRICE_CLOSE);
@@ -85,7 +100,7 @@ int OnInit()
    trade.SetTypeFillingBySymbol(_Symbol);
 
    CheckDay();
-   Print("AI Scalper M1 dimulakan pada ", _Symbol);
+   Print("AI Scalper M1 (GOLD) dimulakan pada ", _Symbol, " | Sasaran untung $", InpTpMinMoney, " - $", InpTpMaxMoney);
    return INIT_SUCCEEDED;
 }
 
@@ -236,12 +251,33 @@ bool OpenTrade(int dir, double atr)
    double minDist = (double)(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 5) * _Point;
 
    double slDist = MathMax(atr * InpSlAtrMult, minDist);
-   double tpDist = MathMax(atr * InpTpAtrMult, minDist);
 
    double lot = CalcLot(slDist, dir);
    if(lot <= 0)
    {
       Print("Lot tidak sah / margin tidak cukup.");
+      return false;
+   }
+
+   // Nilai $ bagi pergerakan harga 1.00 untuk lot ini
+   double moneyPerUnit = MoneyPerPriceUnit() * lot;
+   if(moneyPerUnit <= 0) return false;
+
+   // Sasaran untung ($): ikut ATR, dihadkan antara $min dan $max
+   double targetMoney = atr * InpTpAtrMult * moneyPerUnit;
+   targetMoney = MathMax(InpTpMinMoney, MathMin(InpTpMaxMoney, targetMoney));
+   double tpDist = targetMoney / moneyPerUnit;
+
+   // Had rugi ($) setiap trade
+   if(InpMaxLossMoney > 0 && slDist * moneyPerUnit > InpMaxLossMoney)
+      slDist = InpMaxLossMoney / moneyPerUnit;
+
+   double spread = ask - bid;
+   if(tpDist < minDist || tpDist <= spread || slDist < minDist)
+   {
+      Print("Langkau: jarak TP/SL terlalu dekat untuk lot ", DoubleToString(lot, 2),
+            " (TP ", DoubleToString(tpDist, _Digits), ", spread ", DoubleToString(spread, _Digits),
+            "). Kecilkan lot atau naikkan sasaran $.");
       return false;
    }
 
@@ -265,9 +301,22 @@ bool OpenTrade(int dir, double atr)
       Print("Order gagal. Retcode: ", rc, " - ", trade.ResultRetcodeDescription());
       return false;
    }
-   Print(dir > 0 ? "BUY " : "SELL ", DoubleToString(lot, 2), " | Skor B/S: ",
+   Print(dir > 0 ? "BUY " : "SELL ", DoubleToString(lot, 2),
+         " | Sasaran +$", DoubleToString(targetMoney, 2),
+         " | Had rugi -$", DoubleToString(slDist * moneyPerUnit, 2), " | Skor B/S: ",
          lastBuyScore, "/", lastSellScore, " | Corak: ", lastPattern);
    return true;
+}
+
+//+------------------------------------------------------------------+
+//| $ bagi pergerakan harga 1.00 untuk 1 lot                          |
+//+------------------------------------------------------------------+
+double MoneyPerPriceUnit()
+{
+   double tickValue = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
+   double tickSize  = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   if(tickValue <= 0 || tickSize <= 0) return 0;
+   return tickValue / tickSize;
 }
 
 //+------------------------------------------------------------------+
@@ -281,13 +330,12 @@ double CalcLot(double slDist, int dir)
    double lot = InpFixedLot;
    if(InpUseRiskPercent)
    {
-      double tickValue = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
-      double tickSize  = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-      if(tickValue > 0 && tickSize > 0 && slDist > 0)
+      double mpu = MoneyPerPriceUnit();
+      if(mpu > 0 && slDist > 0)
       {
-         double riskMoney  = AccountInfoDouble(ACCOUNT_EQUITY) * InpRiskPercent / 100.0;
-         double lossPerLot = slDist / tickSize * tickValue;
-         if(lossPerLot > 0) lot = riskMoney / lossPerLot;
+         double riskMoney = AccountInfoDouble(ACCOUNT_EQUITY) * InpRiskPercent / 100.0;
+         if(InpMaxLossMoney > 0) riskMoney = MathMin(riskMoney, InpMaxLossMoney);
+         lot = riskMoney / (slDist * mpu);
       }
    }
 
@@ -312,20 +360,14 @@ double CalcLot(double slDist, int dir)
 }
 
 //+------------------------------------------------------------------+
-//| Breakeven + trailing stop                                         |
+//| Breakeven + tutup paksa bila untung capai had $ maksimum          |
 //+------------------------------------------------------------------+
 void ManagePositions()
 {
-   double atrb[];
-   ArraySetAsSeries(atrb, true);
-   if(CopyBuffer(hAtr, 0, 1, 1, atrb) < 1) return;
-   double atr = atrb[0];
-   if(atr <= 0) return;
-
    double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
    double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
    double stopLevel = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
-   double minStep = 0.1 * atr; // elak modify terlalu kerap
+   double mpu = MoneyPerPriceUnit();
 
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
@@ -334,40 +376,38 @@ void ManagePositions()
       if(PositionGetString(POSITION_SYMBOL) != _Symbol) continue;
       if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagic) continue;
 
-      long   type = PositionGetInteger(POSITION_TYPE);
-      double open = PositionGetDouble(POSITION_PRICE_OPEN);
-      double sl   = PositionGetDouble(POSITION_SL);
-      double tp   = PositionGetDouble(POSITION_TP);
-      double newSL = sl;
+      long   type   = PositionGetInteger(POSITION_TYPE);
+      double open   = PositionGetDouble(POSITION_PRICE_OPEN);
+      double sl     = PositionGetDouble(POSITION_SL);
+      double tp     = PositionGetDouble(POSITION_TP);
+      double vol    = PositionGetDouble(POSITION_VOLUME);
+      double profit = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
 
-      if(type == POSITION_TYPE_BUY)
+      // Sasaran $ posisi ini (dari harga TP), jika tiada guna had maksimum
+      double target = InpTpMaxMoney;
+      if(tp > 0 && mpu > 0)
+         target = MathMin(InpTpMaxMoney, MathAbs(tp - open) * mpu * vol);
+
+      // Tutup terus jika untung sudah capai sasaran (jaga-jaga TP tidak kena)
+      if(profit >= target)
       {
-         double profit = bid - open;
-         if(InpUseBreakeven && profit >= InpBeTriggerAtr * atr && (sl == 0 || sl < open))
-            newSL = open + 2 * _Point;
-         if(InpUseTrailing && profit >= InpTrailAtr * atr)
-         {
-            double t = bid - InpTrailAtr * atr;
-            if(t > newSL) newSL = t;
-         }
-         newSL = NormalizeDouble(newSL, _Digits);
-         if(newSL > 0 && (sl == 0 || newSL >= sl + minStep || (sl < open && newSL >= open))
-            && newSL < bid - stopLevel && newSL != sl)
+         if(trade.PositionClose(ticket))
+            Print("Ambil untung #", ticket, " +$", DoubleToString(profit, 2));
+         continue;
+      }
+
+      if(!InpUseBreakeven || profit < target * InpBePercent / 100.0) continue;
+
+      if(type == POSITION_TYPE_BUY && (sl == 0 || sl < open))
+      {
+         double newSL = NormalizeDouble(open + 2 * _Point, _Digits);
+         if(newSL < bid - stopLevel)
             trade.PositionModify(ticket, newSL, tp);
       }
-      else if(type == POSITION_TYPE_SELL)
+      else if(type == POSITION_TYPE_SELL && (sl == 0 || sl > open))
       {
-         double profit = open - ask;
-         if(InpUseBreakeven && profit >= InpBeTriggerAtr * atr && (sl == 0 || sl > open))
-            newSL = open - 2 * _Point;
-         if(InpUseTrailing && profit >= InpTrailAtr * atr)
-         {
-            double t = ask + InpTrailAtr * atr;
-            if(newSL == 0 || t < newSL) newSL = t;
-         }
-         newSL = NormalizeDouble(newSL, _Digits);
-         if(newSL > 0 && (sl == 0 || newSL <= sl - minStep || (sl > open && newSL <= open))
-            && newSL > ask + stopLevel && newSL != sl)
+         double newSL = NormalizeDouble(open - 2 * _Point, _Digits);
+         if(newSL > ask + stopLevel)
             trade.PositionModify(ticket, newSL, tp);
       }
    }
@@ -440,8 +480,8 @@ void ClosePositions(long type)
 //+------------------------------------------------------------------+
 bool SpreadOk()
 {
-   long spread = SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
-   return (InpMaxSpreadPoints <= 0 || spread <= InpMaxSpreadPoints);
+   double spread = SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   return (InpMaxSpreadPrice <= 0 || spread <= InpMaxSpreadPrice);
 }
 
 bool TimeOk()
@@ -458,12 +498,13 @@ void ShowStatus()
 {
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
    double pct = dayStartEquity > 0 ? (eq - dayStartEquity) / dayStartEquity * 100.0 : 0;
-   Comment("=== AI Scalper M1 ===\n",
+   Comment("=== AI Scalper M1 (GOLD) ===\n",
            "Status      : ", dailyStopped ? "BERHENTI (had harian)" : "AKTIF", "\n",
            "Skor BUY    : ", lastBuyScore, "  |  Skor SELL: ", lastSellScore, "  (min ", InpMinScore, ")\n",
            "Corak candle: ", lastPattern, "\n",
            "Posisi      : ", CountPositions(-1), " / ", InpMaxPositions, "\n",
-           "Spread      : ", SymbolInfoInteger(_Symbol, SYMBOL_SPREAD), " pts\n",
+           "Spread      : ", DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID), _Digits), "\n",
+           "Sasaran     : $", DoubleToString(InpTpMinMoney, 2), " - $", DoubleToString(InpTpMaxMoney, 2), " / trade\n",
            "P/L hari ini: ", DoubleToString(pct, 2), "%");
 }
 //+------------------------------------------------------------------+

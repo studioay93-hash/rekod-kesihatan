@@ -1,6 +1,18 @@
-# AI Scalper M1 – Robot (Expert Advisor) MetaTrader 5
+# AI Scalper M1 (GOLD) – Robot (Expert Advisor) MetaTrader 5
 
-Robot scalping agresif untuk timeframe **M1**. Ia auto BUY/SELL berdasarkan analisis candle dan trend semasa.
+Robot scalping agresif untuk **GOLD (XAUUSD) sahaja** di timeframe **M1**. Ia auto BUY/SELL berdasarkan analisis candle dan trend semasa.
+Setiap trade ditutup dengan **untung antara $1 hingga $5**.
+
+## Sasaran untung $1 – $5
+- Saiz sasaran dikira daripada ATR (volatiliti semasa), kemudian dihadkan antara `InpTpMinMoney` ($1) dan `InpTpMaxMoney` ($5).
+  Pasaran perlahan → sasaran hampir $1. Pasaran laju → sasaran sehingga $5.
+- TP diletakkan pada harga yang menghasilkan untung tersebut, dan robot juga tutup sendiri jika untung terapung sudah capai sasaran.
+- Rugi setiap trade dihadkan oleh `InpMaxLossMoney` (default $5).
+- Breakeven: bila untung capai 60% sasaran, SL dipindah ke harga masuk.
+- Robot **hanya berjalan pada simbol yang mengandungi "XAU" atau "GOLD"** (cth XAUUSD, XAUUSDm, GOLD). Pada pair lain ia akan menolak untuk dimulakan.
+
+**Contoh lot 0.01 (kontrak 100 oz):** harga gold naik $1.00 = untung $1. Jadi sasaran $1–$5 = pergerakan harga $1–$5.
+Kalau lot dinaikkan ke 0.05, sasaran $5 dicapai hanya dengan pergerakan $1.00.
 
 > ⚠️ **AMARAN:** Scalping M1 yang agresif ialah strategi berisiko sangat tinggi. Tiada robot yang menjamin untung.
 > Uji di **akaun DEMO** dan **Strategy Tester** dahulu, sekurang-kurangnya 2–4 minggu, sebelum guna wang sebenar.
@@ -25,20 +37,20 @@ Robot masuk trade jika skor ≥ `InpMinScore` (default 5) dan arah EMA 9/21 sela
 **Nilai lebih rendah = lebih agresif** (lebih banyak trade, lebih banyak signal palsu).
 
 ## Ciri-ciri
-- SL & TP automatik berdasarkan ATR (ikut volatiliti semasa)
-- Lot automatik ikut % risiko ekuiti, dengan semakan margin
-- Breakeven dan trailing stop
+- TP dalam dolar ($1–$5) dan SL berdasarkan ATR dengan had rugi dalam dolar
+- Lot tetap (default 0.01) atau lot ikut % risiko, dengan semakan margin
+- Breakeven automatik
 - Tutup posisi lawan bila signal berbalik
 - Had rugi harian (default 5%): robot tutup semua trade dan berhenti hingga esok
 - Sasaran untung harian (pilihan)
-- Penapis spread maksimum dan penapis waktu
+- Penapis spread maksimum (dalam harga gold, default $0.40) dan penapis waktu
 - Panel status di carta (skor, corak candle, P/L harian)
 
 ## Cara pasang
 1. Buka MT5 → **File → Open Data Folder** → masuk `MQL5/Experts/`.
 2. Salin fail `AI_Scalper_M1.mq5` ke folder itu.
 3. Buka **MetaEditor** (tekan F4 dalam MT5), buka fail tersebut, tekan **F7 (Compile)**. Pastikan tiada error.
-4. Dalam MT5, buka carta pair (contoh EURUSD / XAUUSD), tukar ke **M1**.
+4. Dalam MT5, buka carta **XAUUSD**, tukar ke **M1**.
 5. Seret **AI_Scalper_M1** dari Navigator ke carta, tandakan **Allow Algo Trading**.
 6. Tekan butang **Algo Trading** di toolbar sehingga hijau.
 
@@ -49,13 +61,17 @@ Cuba optimize `InpMinScore`, `InpSlAtrMult`, `InpTpAtrMult` dan `InpRiskPercent`
 ## Tetapan disyorkan untuk bermula
 | Tetapan | Cadangan |
 |---|---|
-| `InpRiskPercent` | 0.5 – 1.0% |
+| `InpFixedLot` | 0.01 untuk akaun $100–$500; 0.02–0.05 untuk akaun lebih besar |
+| `InpTpMinMoney` / `InpTpMaxMoney` | $1 / $5 |
+| `InpMaxLossMoney` | $3 – $5 |
 | `InpMinScore` | 5 (agresif) / 6–7 (lebih selamat) |
-| `InpMaxSpreadPoints` | EURUSD: 15–20, XAUUSD: 30–50 |
+| `InpMaxSpreadPrice` | 0.30 – 0.50 |
 | `InpMaxDailyLossPct` | 3 – 5% |
 | Broker | Akaun ECN / Raw spread (spread rendah penting untuk M1) |
 
 ## Nota
-- Jika lot ikut risiko lebih kecil daripada lot minimum broker, robot akan guna lot minimum (risiko sebenar mungkin lebih tinggi daripada yang ditetapkan).
+- Untung kecil ($1–$5) bermaksud **spread dan komisen memberi kesan besar**. Spread gold $0.30 dengan lot 0.01 = kos $0.30 setiap trade.
+- Rugi maksimum ($5) boleh lebih besar daripada untung ($1–$5), jadi kadar menang perlu tinggi. Semak hasil backtest dengan teliti.
+- Jika lot terlalu besar sehingga jarak TP lebih kecil daripada spread, robot akan langkau trade itu (mesej dalam tab Experts).
 - Elak berita besar (NFP, CPI, FOMC); spread melebar dan slippage tinggi pada M1.
 - Gunakan VPS supaya robot berjalan 24 jam tanpa terputus.
