@@ -217,6 +217,7 @@ details summary{cursor:pointer;font-weight:650;padding:2px 0}
   <div class="ttl"><h1 id="hdrTitle">Rekod Kesihatan</h1><div id="hdrSub" class="sub"></div></div>
   <div class="acts">
     <button class="pill" id="installBtn" hidden>⬇︎</button>
+    <button class="pill" id="syncBtn" hidden data-go="profil">☁️</button>
     <button class="pill" id="langBtn" aria-label="Bahasa / Language">EN</button>
     <button class="pill" id="themeBtn" aria-label="Tema">🌓</button>
   </div>
@@ -571,7 +572,7 @@ function recList(rs,showDate){
   if(!rs.length)return `<p class="muted small">${L('Belum ada rekod.','No records yet.')}</p>`;
   return [...rs].sort((a,b)=>b.ts-a.ts).map(r=>`<div class="rec"><span class="i">${TYPES[r.type][0]}</span><div class="t">${recSummary(r)}${r.nota?`<small>📝 ${esc(r.nota)}</small>`:''}<small>${showDate?fmtDate(r.ts)+', ':''}${fmtTime(r.ts)}</small></div><button data-del="${r.id}" aria-label="${L('Padam rekod','Delete record')}" title="${L('Padam','Delete')}">🗑</button></div>`).join('');
 }
-function addRecord(o){o.id=uid();DB.records.push(o);save()}
+function addRecord(o){o.id=uid();DB.records.push(o);save();markDirty(o.id)}
 function chipsRadio(name,list,checked){return `<div class="chips">${list.map(o=>{const c=o[3];return `<label class="chip"><input type="radio" name="${name}" value="${esc(o[0])}" ${String(o[0])===String(checked)?'checked':''}><span>${c?`<i class="sw" style="background:${c}"></i>`:''}${esc(lab(o))}</span></label>`}).join('')}</div>`}
 
 /* ================= Paparan ================= */
@@ -583,6 +584,7 @@ function chrome(){
   $('#hdrTitle').textContent=title;document.title=title;$('#appleTitle').content=title;
   const cd=chemoDay(),p=P();
   $('#hdrSub').textContent=[p.jenis?labOf(OPT.jenis,p.jenis).replace('Non-Hodgkin: ','NHL · '):L('Pesakit limfoma','Lymphoma patient'),cd!=null&&cd<=60?L(`Hari ke-${cd} selepas kemo`,`Day ${cd} after chemo`):''].filter(Boolean).join(' · ');
+  syncBadge();
   $('#langBtn').textContent=SET.lang==='en'?'BM':'EN';
   $('#langBtn').title=L('Tukar ke English','Switch to Bahasa Melayu');
   $('#themeBtn').textContent={auto:'🌓',light:'☀️',dark:'🌙'}[SET.theme];
@@ -601,7 +603,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(S
 function setLang(l){SET.lang=l;saveSet();render()}
 function setTheme(t){SET.theme=t;saveSet();applyTheme();render()}
 function go(tab,extra){S.tab=tab;Object.assign(S,extra||{});render();window.scrollTo(0,0)}
-function render(){chrome();const v=$('#view');v.innerHTML=`<div class="view">${VIEWS[S.tab]()}</div>`;(BIND[S.tab]||(()=>{}))(v)}
+function render(){S.dirty=false;chrome();const v=$('#view');v.innerHTML=`<div class="view">${VIEWS[S.tab]()}</div>`;(BIND[S.tab]||(()=>{}))(v)}
 
 const VIEWS={
 utama(){
@@ -644,7 +646,7 @@ utama(){
     </div>
   </div>
   <div class="card"><h3>${L('Rekod hari ini','Today’s records')}</h3>${recList(a.recs)}</div>
-  <p class="disc">${L('Aplikasi ini alat bantu merekod sahaja dan bukan pengganti nasihat doktor. Dalam kecemasan, hubungi 999 atau talian onkologi anda. Data disimpan dalam peranti ini sahaja.','This app is a record-keeping aid only and does not replace medical advice. In an emergency, call 999 or your oncology hotline. Data is stored on this device only.')}</p>`;
+  <p class="disc">${L('Aplikasi ini alat bantu merekod sahaja dan bukan pengganti nasihat doktor. Dalam kecemasan, hubungi 999 atau talian onkologi anda. ','This app is a record-keeping aid only and does not replace medical advice. In an emergency, call 999 or your oncology hotline. ')}${syncOn()?L('Data dikongsi melalui Google Sheet.','Data is shared via Google Sheet.'):L('Data disimpan dalam peranti ini sahaja.','Data is stored on this device only.')}</p>`;
 },
 vital(){
   const rs=DB.records.filter(r=>r.type==='vital').sort((a,b)=>b.ts-a.ts).slice(0,10);
@@ -761,6 +763,7 @@ profil(){
     <div class="small muted" style="margin-bottom:6px">${L('Tema paparan','Appearance')}</div>
     <div class="seg" style="margin-bottom:0">${['auto','light','dark'].map(t=>`<button data-theme="${t}" class="${SET.theme===t?'on':''}">${{auto:'🌓',light:'☀️',dark:'🌙'}[t]} ${themeName(t)}</button>`).join('')}</div>
   </div>
+  ${syncCard()}
   ${pName()?`<div class="card"><h3>${esc(appTitle())}</h3><dl class="kv">
     <dt>${L('Nama','Name')}</dt><dd>${esc(p.nama)}</dd>
     ${a!=null?`<dt>${L('Umur','Age')}</dt><dd>${a} ${L('tahun','years')}${p.jantina?' · '+esc(labOf(OPT.jantina,p.jantina)):''}</dd>`:''}
@@ -774,7 +777,7 @@ profil(){
   </dl></div>`:''}
   <form id="fProfil" class="card" autocomplete="off">${PF.map(field).join('')}<button class="btn pri">${L('Simpan butiran pesakit','Save patient details')}</button></form>
   <div class="card"><h3>${L('Data & sandaran','Data & backup')}</h3>
-    <p class="small muted" style="margin-top:0">${L(`Semua data disimpan dalam peranti ini sahaja (${DB.records.length} rekod). Buat sandaran secara berkala.`,`All data is stored on this device only (${DB.records.length} records). Back up regularly.`)}</p>
+    <p class="small muted" style="margin-top:0">${L(syncOn()?`${DB.records.length} rekod dalam peranti ini, disegerakkan dengan Google Sheet. Sandaran tempatan masih disyorkan.`:`Semua data disimpan dalam peranti ini sahaja (${DB.records.length} rekod). Buat sandaran secara berkala.`,syncOn()?`${DB.records.length} records on this device, synced with the Google Sheet. Local backups are still recommended.`:`All data is stored on this device only (${DB.records.length} records). Back up regularly.`)}</p>
     <div class="row"><button class="btn sm" id="btnExport">⬇️ ${L('Eksport sandaran (JSON)','Export backup (JSON)')}</button><button class="btn sm" id="btnCsv">⬇️ ${L('Eksport CSV','Export CSV')}</button><label class="btn sm" style="margin:0;color:var(--ink)">⬆️ ${L('Import','Import')}<input type="file" id="fileImport" accept="application/json,.json" hidden></label><button class="btn sm danger" id="btnWipe">${L('Padam semua data','Delete all data')}</button></div>
   </div>`;
 }
@@ -813,15 +816,17 @@ ringkasan(){
   const sh=$('#btnShare');if(sh)sh.onclick=()=>navigator.share({title:appTitle(),text:reportText()}).catch(()=>{});
 },
 profil(){
-  $('#fProfil').addEventListener('submit',e=>{e.preventDefault();const{o}=readForm(e.target);DB.profile=Object.assign(DB.profile,o);save();render();toast(L('Butiran pesakit disimpan ✓','Patient details saved ✓'))});
+  bindSync();
+  $('#fProfil').addEventListener('submit',e=>{e.preventDefault();const{o}=readForm(e.target);DB.profile=Object.assign(DB.profile,o);save();syncProf();render();toast(L('Butiran pesakit disimpan ✓','Patient details saved ✓'))});
   $('#btnExport').onclick=()=>download(`${fileBase()}-${dkey(Date.now())}.json`,JSON.stringify(DB,null,1),'application/json');
   $('#btnCsv').onclick=()=>{const cols=['date','time','type','bpm','spo2','sys','dia','temp','weight','fatigue','pain','uric_acid_umol_l','symptoms','meal','food','portion_pct','appetite','drink','ml','colour','bristol','pain_flag','notes'];
     const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
     const rows=[...DB.records].sort((a,b)=>a.ts-b.ts).map(r=>[dkey(r.ts),fmtTime(r.ts),tName(r.type),r.bpm,r.spo2,r.sys,r.dia,r.temp,r.weight,r.letih,r.sakit,r.urik,(r.sym||[]).map(s=>labOf(SYM,s)).join('; '),r.waktu&&labOf(MEAL,r.waktu),r.makanan,r.porsi,r.selera&&labOf(SELERA,r.selera),r.jenis&&labOf(DRINK,r.jenis),r.ml,r.type==='kencing'?labOf(URINE,r.warna):r.type==='berak'?labOf(STOOL,r.warna):'',r.bristol,(r.type==='kencing'||r.type==='berak')&&r.sakit?'✓':'',r.nota].map(q).join(','));
     download(`${fileBase()}-${dkey(Date.now())}.csv`,'﻿'+cols.join(',')+'\n'+rows.join('\n'),'text/csv')};
   $('#fileImport').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.records))throw 0;
-    if(confirm(L(`Import ${d.records.length} rekod? Data sedia ada akan digantikan.`,`Import ${d.records.length} records? Existing data will be replaced.`))){DB={profile:d.profile||{},records:d.records};migrate();save();render();toast(L('Data diimport ✓','Data imported ✓'))}}).catch(()=>toast(L('Fail tidak sah','Invalid file')))};
-  $('#btnWipe').onclick=()=>{if(confirm(L('Padam SEMUA rekod dan butiran pesakit? Tindakan ini tidak boleh dibatalkan. Eksport sandaran dahulu jika perlu.','Delete ALL records and patient details? This cannot be undone. Export a backup first if needed.'))){DB={profile:{},records:[]};save();render();toast(L('Semua data dipadam','All data deleted'))}};
+    if(syncOn()){if(confirm(L(`Gabungkan ${d.records.length} rekod daripada fail ke dalam bilik dikongsi? Rekod sedia ada tidak dipadam.`,`Merge ${d.records.length} records from the file into the shared room? Existing records are not deleted.`))){const have=new Set(DB.records.map(r=>r.id)),add=d.records.filter(r=>r&&r.id&&!have.has(r.id));const keep=DB.records;DB={profile:Object.keys(DB.profile).length?DB.profile:(d.profile||{}),records:add};migrate();DB.records=keep.concat(DB.records);save();add.forEach(r=>markDirty(r.id));render();toast(L(`${add.length} rekod baharu diimport ✓`,`${add.length} new records imported ✓`))}}
+    else if(confirm(L(`Import ${d.records.length} rekod? Data sedia ada akan digantikan.`,`Import ${d.records.length} records? Existing data will be replaced.`))){DB={profile:d.profile||{},records:d.records};migrate();save();render();toast(L('Data diimport ✓','Data imported ✓'))}}).catch(()=>toast(L('Fail tidak sah','Invalid file')))};
+  $('#btnWipe').onclick=()=>{if(syncOn()){if(confirm(L('Anda sedang berkongsi online. Tindakan ini hanya memadam data dalam peranti ini dan memutuskan sambungan — data dalam Google Sheet tidak terjejas. Teruskan?','You are sharing online. This only deletes data on this device and disconnects — the Google Sheet data is not affected. Continue?'))){Object.assign(SY,{code:'',cursor:0,pend:{},del:[],prof:0,err:'',last:0});saveSy();DB={profile:{},records:[]};save();render();toast(L('Data peranti dipadam','Device data deleted'))}return}if(confirm(L('Padam SEMUA rekod dan butiran pesakit? Tindakan ini tidak boleh dibatalkan. Eksport sandaran dahulu jika perlu.','Delete ALL records and patient details? This cannot be undone. Export a backup first if needed.'))){DB={profile:{},records:[]};save();render();toast(L('Semua data dipadam','All data deleted'))}};
 }
 };
 const fileBase=()=>('rekod-kesihatan-'+(firstName()||'limfoma')).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
@@ -866,8 +871,161 @@ document.addEventListener('click',e=>{
     if(S.anchor>Date.now())S.anchor=Date.now();return render()}
   if(t.dataset.water){addRecord({type:'minum',ts:Date.now(),jenis:'air',ml:+t.dataset.water,nota:''});render();return toast(`+${t.dataset.water} ml ✓`)}
   if(t.dataset.pee){addRecord({type:'kencing',ts:Date.now(),warna:'kuningmuda',ml:null,sakit:false,nota:''});render();return toast(L('Kencing direkod ✓','Urine logged ✓'))}
-  if(t.dataset.del){if(confirm(L('Padam rekod ini?','Delete this record?'))){DB.records=DB.records.filter(r=>r.id!==t.dataset.del);save();render();toast(L('Rekod dipadam','Record deleted'))}}
+  if(t.dataset.del){if(confirm(L('Padam rekod ini?','Delete this record?'))){DB.records=DB.records.filter(r=>r.id!==t.dataset.del);save();syncDel(t.dataset.del);render();toast(L('Rekod dipadam','Record deleted'))}}
 });
+
+/* ================= Kongsi online (Google Sheets melalui Apps Script) ================= */
+const SYKEY='rekodLimfoma.sync';
+let SY={url:'',code:'',nama:'',cursor:0,pend:{},del:[],prof:0,last:0,err:''};
+try{Object.assign(SY,JSON.parse(lsGet(SYKEY)||'{}'))}catch(e){}
+const saveSy=()=>lsSet(SYKEY,JSON.stringify(SY));
+const syncOn=()=>!!(SY.url&&SY.code);
+const fmtCode=c=>c?c.slice(0,4)+'-'+c.slice(4):'';
+const normCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const pendCount=()=>Object.keys(SY.pend).length+SY.del.length+(SY.prof?1:0);
+function plainSummary(r){const d=document.createElement('div');d.innerHTML=recSummary(r).replace(/<small>/g,' · ');return d.textContent.trim()}
+function markDirty(id){if(!syncOn())return;SY.pend[id]=1;saveSy();syncSoon()}
+function syncDel(id){if(!syncOn())return;delete SY.pend[id];if(!SY.del.includes(id))SY.del.push(id);saveSy();syncSoon()}
+function syncProf(){if(!syncOn())return;SY.prof++;saveSy();syncSoon()}
+function syncSoon(){clearTimeout(syncSoon.h);syncSoon.h=setTimeout(()=>syncNow(),1500)}
+async function api(body,url=SY.url){
+  const r=await fetch(url,{method:'POST',body:JSON.stringify(body),redirect:'follow'});
+  let j;try{j=await r.json()}catch(e){throw new Error(L('Jawapan pelayan tidak sah — semak URL Apps Script','Invalid server response — check the Apps Script URL'))}
+  if(!j.ok)throw new Error(j.error==='kod_tidak_sah'?L('Kod jemputan tidak sah','Invalid invite code'):(j.error||'ralat'));
+  return j;
+}
+function applyPull(p){
+  let changed=false;
+  const map=new Map(DB.records.map(r=>[r.id,r]));
+  for(const it of p.records){
+    if(it.deleted){if(map.has(it.id)){map.delete(it.id);changed=true}delete SY.pend[it.id];continue}
+    if(SY.pend[it.id]||SY.del.includes(it.id))continue;           // perubahan tempatan belum dihantar
+    const cur=map.get(it.id);
+    if(!cur||JSON.stringify(cur)!==JSON.stringify(it.data)){map.set(it.id,it.data);changed=true}
+  }
+  if(p.profile&&!SY.prof&&JSON.stringify(p.profile)!==JSON.stringify(DB.profile)){DB.profile=p.profile;changed=true}
+  if(changed){DB.records=[...map.values()];save()}
+  SY.cursor=p.rev;
+  return changed;
+}
+async function syncNow(manual){
+  if(!syncOn())return;
+  if(syncNow.busy){syncNow.again=true;return}
+  syncNow.busy=true;syncBadge();let changed=false;
+  try{
+    const code=SY.code;
+    // Hantar perubahan tempatan (berkumpulan supaya muat naik awal tidak terlalu besar)
+    for(let guard=0;guard<50&&pendCount();guard++){
+      const ids=Object.keys(SY.pend).slice(0,150),del=SY.del.slice(0,300),profV=SY.prof;
+      const records=ids.map(id=>DB.records.find(r=>r.id===id)).filter(Boolean).map(r=>({id:r.id,ts:r.ts,label:tName(r.type),sum:plainSummary(r),data:r}));
+      await api({op:'push',code,by:SY.nama,records,deleted:del,profile:profV?DB.profile:null});
+      if(SY.code!==code)return;
+      ids.forEach(id=>delete SY.pend[id]);SY.del=SY.del.filter(x=>!del.includes(x));if(SY.prof===profV)SY.prof=0;saveSy();
+    }
+    const p=await api({op:'pull',code,since:SY.cursor});
+    if(SY.code!==code)return;
+    changed=applyPull(p);SY.last=Date.now();SY.err='';
+    if(manual)toast(L('Data disegerakkan ✓','Data synced ✓'));
+  }catch(e){
+    SY.err=(navigator.onLine===false||e instanceof TypeError)?L('Tiada sambungan — akan dihantar bila talian kembali','No connection — will send when back online'):String(e.message||e);
+    if(manual)toast('⚠️ '+SY.err);
+  }finally{
+    saveSy();syncNow.busy=false;
+    if(changed){if(S.dirty)toast(L('Data baharu diterima daripada pengguna lain','New data received from another user'));else render()}
+    else{syncBadge();const c=$('#syncCard');if(c&&syncOn()){c.outerHTML=syncCard();bindSync()}}
+    if(syncNow.again){syncNow.again=false;syncSoon()}
+  }
+}
+function syncBadge(){
+  const b=$('#syncBtn');if(!b)return;b.hidden=!syncOn();if(!syncOn())return;
+  const n=pendCount();
+  b.textContent=syncNow.busy?'⏳':SY.err?'⚠️':n?`☁️${n}`:'☁️';
+  b.title=syncNow.busy?L('Sedang segerak…','Syncing…'):SY.err?SY.err:n?L(`${n} perubahan belum dihantar`,`${n} change(s) not yet sent`):L('Disegerakkan','Synced');
+}
+function syncStatusText(){
+  if(syncNow.busy)return L('Sedang segerak…','Syncing…');
+  if(SY.err)return '⚠️ '+SY.err;
+  const n=pendCount();
+  return (SY.last?L(`Kali terakhir disegerak: ${fmtDate(SY.last)}, ${fmtTime(SY.last)}`,`Last synced: ${fmtDate(SY.last)}, ${fmtTime(SY.last)}`):L('Belum disegerak','Not synced yet'))+(n?L(` · ${n} perubahan menunggu`,` · ${n} change(s) waiting`):'');
+}
+function inviteLink(){return `${location.origin}${location.pathname}#sertai=${SY.code}&url=${encodeURIComponent(SY.url)}`}
+function startRoom(code,url){
+  SY.code=code;SY.url=url;SY.cursor=0;SY.pend={};SY.del=[];SY.prof=0;SY.err='';SY.last=0;
+  DB.records.forEach(r=>SY.pend[r.id]=1);
+  if(Object.keys(DB.profile||{}).length)SY.prof=1;
+  saveSy();
+}
+async function createRoom(url,nama){
+  url=url.trim();if(!/^(https:\/\/|http:\/\/localhost)/.test(url))return toast(L('Masukkan URL Apps Script (https://…/exec)','Enter the Apps Script URL (https://…/exec)'));
+  SY.nama=nama.trim();
+  try{
+    const j=await api({op:'create',by:SY.nama,pesakit:DB.profile.nama||''},url);
+    startRoom(j.code,url);await syncNow();
+    toast(L(`Bilik dicipta: ${fmtCode(j.code)} ✓`,`Room created: ${fmtCode(j.code)} ✓`));render();
+  }catch(e){toast('⚠️ '+(e.message||e))}
+}
+async function joinRoom(url,code,nama){
+  url=url.trim();code=normCode(code);
+  if(!/^(https:\/\/|http:\/\/localhost)/.test(url))return toast(L('Masukkan URL Apps Script (https://…/exec)','Enter the Apps Script URL (https://…/exec)'));
+  if(code.length!==8)return toast(L('Kod jemputan mesti 8 aksara','The invite code must be 8 characters'));
+  SY.nama=nama.trim();
+  try{
+    const p=await api({op:'pull',code,since:0},url);
+    const n=DB.records.length;
+    let keep=true;
+    if(n){
+      keep=confirm(L(`Peranti ini sudah ada ${n} rekod. Gabungkan rekod ini ke dalam bilik yang dikongsi?\n\nOK = gabungkan\nBatal = pilihan lain`,`This device already has ${n} records. Merge them into the shared room?\n\nOK = merge\nCancel = other options`));
+      if(!keep&&!confirm(L('Buang rekod dalam peranti ini dan guna data bilik sahaja?','Discard the records on this device and use the room data only?')))return;
+    }
+    if(!keep){DB={profile:{},records:[]};save()}
+    startRoom(code,url);
+    if(p.profile){DB.profile=p.profile;SY.prof=0;save()}
+    applyPull(p);SY.last=Date.now();saveSy();
+    if(pendCount())await syncNow();
+    location.hash='';render();toast(L('Berjaya menyertai bilik ✓','Joined the room ✓'));
+  }catch(e){toast('⚠️ '+(e.message||e))}
+}
+function leaveRoom(){
+  if(pendCount()&&!confirm(L(`${pendCount()} perubahan belum dihantar dan akan kekal dalam peranti ini sahaja. Teruskan?`,`${pendCount()} change(s) have not been sent and will stay on this device only. Continue?`)))return;
+  if(!confirm(L('Putuskan sambungan daripada bilik dikongsi? Rekod dalam peranti ini dikekalkan.','Disconnect from the shared room? Records on this device are kept.')))return;
+  Object.assign(SY,{code:'',cursor:0,pend:{},del:[],prof:0,err:'',last:0});saveSy();render();toast(L('Sambungan diputuskan','Disconnected'));
+}
+function syncCard(){
+  const sv=esc(SY.url),inv=S.invite||{};
+  if(!syncOn())return `<div class="card" id="syncCard"><h3>☁️ ${L('Kongsi online','Share online')}</h3>
+    <p class="small muted" style="margin-top:0">${L('Simpan rekod dalam Google Sheet supaya beberapa orang (cth. ahli keluarga & penjaga) boleh lihat dan kemas kini rekod pesakit yang sama dari telefon masing-masing. Orang pertama mencipta bilik dan berkongsi kod jemputan.','Store records in a Google Sheet so several people (e.g. family & carers) can view and update the same patient’s records from their own phones. The first person creates a room and shares the invite code.')}</p>
+    ${inv.code?`<p class="small" style="margin-top:0"><b>${L('Anda dijemput ke bilik','You were invited to room')} ${esc(fmtCode(normCode(inv.code)))}.</b> ${L('Isi nama anda dan tekan "Sertai".','Enter your name and tap "Join".')}</p>`:''}
+    <label>${L('Nama anda (dipaparkan sebagai pengemas kini)','Your name (shown as who updated)')}<input id="syName" value="${esc(SY.nama)}" placeholder="${L('cth. Aisyah (anak)','e.g. Aisyah (daughter)')}"></label>
+    <label>${L('URL Apps Script','Apps Script URL')}<input id="syUrl" type="url" value="${esc(inv.url||SY.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>${L('Kod jemputan (untuk sertai)','Invite code (to join)')}<input id="syCode" value="${esc(inv.code?fmtCode(normCode(inv.code)):'')}" placeholder="ABCD-2345" autocapitalize="characters" style="text-transform:uppercase"></label>
+    <div class="row"><button class="btn sm pri" id="btnJoin">🔑 ${L('Sertai dengan kod','Join with code')}</button><button class="btn sm" id="btnCreate">➕ ${L('Cipta bilik baharu','Create new room')}</button></div>
+    <p class="small muted" style="margin-bottom:0">${L('Belum ada URL? Pemilik perlu memasang skrip Google Apps Script sekali sahaja — lihat <a href="https://github.com/studioay93-hash/rekod-kesihatan/blob/main/PANDUAN-ONLINE.md" target="_blank" rel="noopener">panduan pemasangan</a>. Sesiapa yang ada kod jemputan boleh membaca dan mengubah rekod, jadi kongsi kod hanya dengan orang yang dipercayai.','No URL yet? The owner installs the Google Apps Script once — see the <a href="https://github.com/studioay93-hash/rekod-kesihatan/blob/main/PANDUAN-ONLINE.md" target="_blank" rel="noopener">setup guide</a>. Anyone with the invite code can read and change the records, so share it only with people you trust.')}</p>
+  </div>`;
+  return `<div class="card" id="syncCard"><h3>☁️ ${L('Kongsi online','Share online')} <span class="tag baik">${L('Aktif','Active')}</span></h3>
+    <div class="small muted">${L('Kod jemputan','Invite code')}</div>
+    <div style="font-size:28px;font-weight:750;letter-spacing:.12em;margin:2px 0 6px">${esc(fmtCode(SY.code))}</div>
+    <p class="small muted" style="margin-top:0">${esc(syncStatusText())}${SY.nama?` · ${L('Anda','You')}: ${esc(SY.nama)}`:''}</p>
+    <div class="row"><button class="btn sm pri" id="btnSync">🔄 ${L('Segerak sekarang','Sync now')}</button><button class="btn sm" id="btnInvite">🔗 ${L('Salin pautan jemputan','Copy invite link')}</button>${navigator.share?`<button class="btn sm" id="btnInviteShare">📤 ${L('Kongsi','Share')}</button>`:''}<button class="btn sm" id="btnLeave">⏏️ ${L('Putuskan','Disconnect')}</button></div>
+    <p class="small muted" style="margin-bottom:0">${L('Rekod baharu dihantar secara automatik dan data daripada pengguna lain diambil setiap 30 saat semasa app dibuka. App masih boleh digunakan tanpa internet; perubahan dihantar bila talian kembali.','New records are sent automatically and other users’ data is fetched every 30 seconds while the app is open. The app still works offline; changes are sent when back online.')}</p>
+  </div>`;
+}
+async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}}
+function bindSync(){
+  const v=id=>($('#'+id)||{}).value||'';
+  const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
+  on('btnCreate',()=>{if(confirm(L('Cipta bilik baharu dan muat naik semua rekod dalam peranti ini ke Google Sheet?','Create a new room and upload all records on this device to the Google Sheet?')))createRoom(v('syUrl'),v('syName'))});
+  on('btnJoin',()=>joinRoom(v('syUrl'),v('syCode'),v('syName')));
+  on('btnSync',()=>syncNow(true));
+  on('btnInvite',()=>copyText(inviteLink()).then(()=>toast(L('Pautan jemputan disalin ✓','Invite link copied ✓'))));
+  on('btnInviteShare',()=>navigator.share({title:appTitle(),text:L(`Sertai rekod kesihatan ${firstName()||''} — kod ${fmtCode(SY.code)}`,`Join ${firstName()||''}'s health record — code ${fmtCode(SY.code)}`),url:inviteLink()}).catch(()=>{}));
+  on('btnLeave',leaveRoom);
+}
+setInterval(()=>{if(syncOn()&&document.visibilityState==='visible')syncNow()},30000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncNow()});
+window.addEventListener('online',()=>syncNow());
+$('#view').addEventListener('input',()=>{S.dirty=true});
+// Pautan jemputan: #sertai=KOD&url=...
+(function(){const h=location.hash.slice(1);if(!h.startsWith('sertai='))return;const q=new URLSearchParams(h);S.invite={code:q.get('sertai')||'',url:q.get('url')||''};history.replaceState(null,'',location.pathname+location.search);S.tab='profil'})();
 
 /* PWA */
 let deferredPrompt;
@@ -877,7 +1035,8 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 
 applyTheme();
-go(location.hash.slice(1) in VIEWS?location.hash.slice(1):'utama');
+if(S.invite){render();setTimeout(()=>{const c=$('#syncCard');if(c)c.scrollIntoView({block:'start'})},50)}else go(location.hash.slice(1) in VIEWS?location.hash.slice(1):'utama');
+syncNow();
 </script>
 </body>
 </html>
