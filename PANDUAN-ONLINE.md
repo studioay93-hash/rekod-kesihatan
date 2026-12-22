@@ -51,6 +51,21 @@ Ringkasan langkah:
 
 Tanpa pautan, anda juga boleh menampal URL Apps Script dan menaip kod jemputan sendiri.
 
+### iPhone: app di Skrin Utama
+
+Di iPhone, app yang ditambah ke **Skrin Utama** (*Add to Home Screen*) menyimpan data
+**berasingan daripada Safari**. Jadi app itu akan bermula kosong dan tidak bersambung, walaupun
+anda sudah menyertai atau mencipta bilik dalam Safari. Anda perlu menyambungnya **sekali** sahaja:
+
+1. Dalam **Safari**, buka app → **Pesakit** → tekan **🔗 Salin pautan jemputan**.
+2. Buka app dari **Skrin Utama** → **Pesakit** → **☁️ Kongsi online**.
+3. Tekan **📋 Tampal**, atau tekan lama pada kotak *Pautan jemputan* dan pilih *Tampal*.
+4. Isi nama anda dan tekan **🔑 Sertai dengan kod**. **Jangan** tekan *Cipta bilik baharu*,
+   kerana itu akan membuat bilik lain yang berasingan.
+
+Selepas itu, data dalam app Skrin Utama akan sentiasa bersambung. Anda boleh terus menggunakan
+app Skrin Utama sahaja.
+
 ---
 
 ## Cara ia berfungsi
@@ -92,6 +107,7 @@ sama, jadi pengguna tidak perlu menyertai semula.
 |---|---|
 | *Jawapan pelayan tidak sah — semak URL Apps Script* | Pastikan URL berakhir dengan `/exec` dan **Who has access** ialah `Anyone`. |
 | *Kod jemputan tidak sah* | Semak kod (8 aksara). Kod mungkin telah dipadam daripada tab **Bilik**. |
+| *iPhone: app Skrin Utama kosong / tidak bersambung* | Storan app Skrin Utama berasingan daripada Safari. Ikut langkah **iPhone: app di Skrin Utama** di atas. |
 | *Tiada sambungan* | Tiada internet. Perubahan akan dihantar secara automatik kemudian. |
 
 **Nota:** App perlu dibuka daripada alamat web yang sama oleh semua pengguna (contohnya

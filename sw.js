@@ -1,5 +1,5 @@
 // Service worker: simpan fail app untuk kegunaan luar talian
-const CACHE = 'rekod-limfoma-v4';
+const CACHE = 'rekod-limfoma-v5';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -621,6 +621,9 @@ utama(){
       :`<h3 style="margin:0">${L('Selamat datang 👋','Welcome 👋')}</h3><div class="muted small">${L('Lengkapkan butiran pesakit supaya rekod dinamakan dan cadangan disesuaikan dengan rawatan limfoma.','Complete the patient details so the record is personalised and advice matches the lymphoma treatment.')}</div><button class="btn sm" style="margin-top:10px" data-go="profil">${L('Isi profil pesakit','Fill in patient profile')}</button>`}
     <div>${cd!=null&&cd<=60?`<span class="badge">${L(`Hari ke-${cd} selepas kemo`,`Day ${cd} after chemo`)}${cd>=7&&cd<=14?L(' · tempoh nadir',' · nadir period'):''}</span>`:''}${toNext!=null&&toNext>=0?`<span class="badge">${L('Kemo seterusnya','Next chemo')}: ${toNext===0?L('hari ini','today'):L(`${toNext} hari lagi`,`in ${toNext} day${toNext>1?'s':''}`)}</span>`:''}</div>
   </div>
+  ${isIOS&&isStandalone()&&!syncOn()&&!DB.records.length&&!SET.hideIosTip?`<div class="card"><h3>📱 ${L('Data dari Safari tidak kelihatan?','Data from Safari not showing?')}</h3>
+    <p class="small" style="margin-top:0">${L('Di iPhone, app Skrin Utama menyimpan data berasingan daripada Safari. Jika anda sudah merekod atau berkongsi online dalam Safari, sambungkan app ini ke bilik yang sama menggunakan pautan jemputan.','On iPhone, the Home Screen app stores data separately from Safari. If you already logged records or shared online in Safari, connect this app to the same room with the invite link.')}</p>
+    <div class="row"><button class="btn sm pri" data-go="profil">☁️ ${L('Sambung dengan pautan jemputan','Connect with invite link')}</button><button class="btn sm" data-hidetip="1">${L('Tutup','Dismiss')}</button></div></div>`:''}
   <div class="card">
     <h3>${L('Rekod pantas','Quick log')}</h3>
     <div class="quick">${Object.keys(TYPES).map(k=>`<button data-add="${k}"><span class="i">${TYPES[k][0]}</span>${tName(k)}</button>`).join('')}</div>
@@ -860,6 +863,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;
   if(t.id==='langBtn')return setLang(SET.lang==='en'?'ms':'en');
   if(t.id==='themeBtn'){const n={auto:'light',light:'dark',dark:'auto'}[SET.theme];setTheme(n);return toast(L('Tema: ','Theme: ')+themeName(n))}
+  if(t.dataset.hidetip){SET.hideIosTip=1;saveSet();return render()}
   if(t.dataset.lang)return setLang(t.dataset.lang);
   if(t.dataset.theme)return setTheme(t.dataset.theme);
   if(t.dataset.tab)return go(t.dataset.tab);
@@ -949,6 +953,16 @@ function syncStatusText(){
   return (SY.last?L(`Kali terakhir disegerak: ${fmtDate(SY.last)}, ${fmtTime(SY.last)}`,`Last synced: ${fmtDate(SY.last)}, ${fmtTime(SY.last)}`):L('Belum disegerak','Not synced yet'))+(n?L(` · ${n} perubahan menunggu`,` · ${n} change(s) waiting`):'');
 }
 function inviteLink(){return `${location.origin}${location.pathname}#sertai=${SY.code}&url=${encodeURIComponent(SY.url)}`}
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isStandalone=()=>(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+// Baca pautan jemputan (atau kod sahaja) yang ditampal
+function parseInvite(t){t=String(t||'').trim();const m=t.match(/sertai=([A-Za-z0-9-]+)(?:&url=([^\s&#]+))?/);
+  if(m){let url='';try{url=m[2]?decodeURIComponent(m[2]):''}catch(e){}return{code:m[1],url}}
+  if(normCode(t).length===8)return{code:t,url:''};
+  const k=t.match(/(?:^|[^A-Za-z0-9])([A-Za-z0-9]{4})-?([A-Za-z0-9]{4})(?![A-Za-z0-9])/);return k?{code:k[1]+k[2],url:''}:null}
+function fillInvite(t){const inv=parseInvite(t);if(!inv)return false;S.invite={code:inv.code,url:inv.url||(S.invite||{}).url||SY.url};
+  const c=$('#syCode'),u=$('#syUrl');if(c)c.value=fmtCode(normCode(inv.code));if(u&&inv.url)u.value=inv.url;
+  toast(L('Kod jemputan diisi ✓ — isi nama dan tekan "Sertai"','Invite code filled ✓ — enter your name and tap "Join"'));return true}
 function startRoom(code,url){
   SY.code=code;SY.url=url;SY.cursor=0;SY.pend={};SY.del=[];SY.prof=0;SY.err='';SY.last=0;
   DB.records.forEach(r=>SY.pend[r.id]=1);
@@ -995,6 +1009,8 @@ function syncCard(){
   if(!syncOn())return `<div class="card" id="syncCard"><h3>☁️ ${L('Kongsi online','Share online')}</h3>
     <p class="small muted" style="margin-top:0">${L('Simpan rekod dalam Google Sheet supaya beberapa orang (cth. ahli keluarga & penjaga) boleh lihat dan kemas kini rekod pesakit yang sama dari telefon masing-masing. Orang pertama mencipta bilik dan berkongsi kod jemputan.','Store records in a Google Sheet so several people (e.g. family & carers) can view and update the same patient’s records from their own phones. The first person creates a room and shares the invite code.')}</p>
     ${inv.code?`<p class="small" style="margin-top:0"><b>${L('Anda dijemput ke bilik','You were invited to room')} ${esc(fmtCode(normCode(inv.code)))}.</b> ${L('Isi nama anda dan tekan "Sertai".','Enter your name and tap "Join".')}</p>`:''}
+    ${isIOS&&isStandalone()?`<div class="small" style="margin:0 0 12px;padding:10px 12px;border-radius:14px;background:var(--glass-soft);border:1px solid var(--glass-border)">📱 ${L('<b>Sudah berkongsi dalam Safari?</b> App di Skrin Utama iPhone menyimpan data berasingan daripada Safari, jadi perlu disambung semula sekali. Buka app dalam Safari → <b>Pesakit → Salin pautan jemputan</b>, kemudian tampal di bawah dan tekan <b>Sertai</b>. Jangan cipta bilik baharu.','<b>Already sharing in Safari?</b> The iPhone Home Screen app keeps its data separately from Safari, so it needs to be connected once. Open the app in Safari → <b>Patient → Copy invite link</b>, then paste it below and tap <b>Join</b>. Do not create a new room.')}</div>`:''}
+    <label>${L('Pautan jemputan (tampal di sini)','Invite link (paste here)')}<span style="display:flex;gap:6px"><input id="syLink" placeholder="${L('https://…#sertai=…','https://…#sertai=…')}" style="flex:1;min-width:0">${navigator.clipboard&&navigator.clipboard.readText?`<button type="button" class="btn sm" id="btnPaste" style="flex:none;margin:0">📋 ${L('Tampal','Paste')}</button>`:''}</span></label>
     <label>${L('Nama anda (dipaparkan sebagai pengemas kini)','Your name (shown as who updated)')}<input id="syName" value="${esc(SY.nama)}" placeholder="${L('cth. Aisyah (anak)','e.g. Aisyah (daughter)')}"></label>
     <label>${L('URL Apps Script','Apps Script URL')}<input id="syUrl" type="url" value="${esc(inv.url||SY.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <label>${L('Kod jemputan (untuk sertai)','Invite code (to join)')}<input id="syCode" value="${esc(inv.code?fmtCode(normCode(inv.code)):'')}" placeholder="ABCD-2345" autocapitalize="characters" style="text-transform:uppercase"></label>
@@ -1006,6 +1022,7 @@ function syncCard(){
     <div style="font-size:28px;font-weight:750;letter-spacing:.12em;margin:2px 0 6px">${esc(fmtCode(SY.code))}</div>
     <p class="small muted" style="margin-top:0">${esc(syncStatusText())}${SY.nama?` · ${L('Anda','You')}: ${esc(SY.nama)}`:''}</p>
     <div class="row"><button class="btn sm pri" id="btnSync">🔄 ${L('Segerak sekarang','Sync now')}</button><button class="btn sm" id="btnInvite">🔗 ${L('Salin pautan jemputan','Copy invite link')}</button>${navigator.share?`<button class="btn sm" id="btnInviteShare">📤 ${L('Kongsi','Share')}</button>`:''}<button class="btn sm" id="btnLeave">⏏️ ${L('Putuskan','Disconnect')}</button></div>
+    ${isIOS&&!isStandalone()?`<p class="small" style="margin:0 0 8px">📱 ${L('<b>Mahu tambah ke Skrin Utama?</b> Di iPhone, app Skrin Utama bermula kosong kerana storannya berasingan daripada Safari. Tekan <b>Salin pautan jemputan</b> dahulu, kemudian dalam app Skrin Utama pergi ke <b>Pesakit → Kongsi online</b>, tampal pautan dan tekan <b>Sertai</b>.','<b>Adding to the Home Screen?</b> On iPhone the Home Screen app starts empty because its storage is separate from Safari. Tap <b>Copy invite link</b> first, then in the Home Screen app go to <b>Patient → Share online</b>, paste the link and tap <b>Join</b>.')}</p>`:''}
     <p class="small muted" style="margin-bottom:0">${L('Rekod baharu dihantar secara automatik dan data daripada pengguna lain diambil setiap 30 saat semasa app dibuka. App masih boleh digunakan tanpa internet; perubahan dihantar bila talian kembali.','New records are sent automatically and other users’ data is fetched every 30 seconds while the app is open. The app still works offline; changes are sent when back online.')}</p>
   </div>`;
 }
@@ -1014,7 +1031,9 @@ function bindSync(){
   const v=id=>($('#'+id)||{}).value||'';
   const on=(id,f)=>{const b=$('#'+id);if(b)b.onclick=f};
   on('btnCreate',()=>{if(confirm(L('Cipta bilik baharu dan muat naik semua rekod dalam peranti ini ke Google Sheet?','Create a new room and upload all records on this device to the Google Sheet?')))createRoom(v('syUrl'),v('syName'))});
-  on('btnJoin',()=>joinRoom(v('syUrl'),v('syCode'),v('syName')));
+  on('btnJoin',()=>{const l=v('syLink');if(l)fillInvite(l);joinRoom(v('syUrl'),v('syCode'),v('syName'))});
+  on('btnPaste',async()=>{try{const t=await navigator.clipboard.readText();$('#syLink').value=t;if(!fillInvite(t))toast(L('Tiada pautan jemputan dalam papan klip','No invite link on the clipboard'))}catch(e){toast(L('Tekan lama pada kotak dan pilih "Tampal"','Long-press the box and choose "Paste"'))}});
+  const lk=$('#syLink');if(lk)lk.addEventListener('input',()=>{if(parseInvite(lk.value))fillInvite(lk.value)});
   on('btnSync',()=>syncNow(true));
   on('btnInvite',()=>copyText(inviteLink()).then(()=>toast(L('Pautan jemputan disalin ✓','Invite link copied ✓'))));
   on('btnInviteShare',()=>navigator.share({title:appTitle(),text:L(`Sertai rekod kesihatan ${firstName()||''} — kod ${fmtCode(SY.code)}`,`Join ${firstName()||''}'s health record — code ${fmtCode(SY.code)}`),url:inviteLink()}).catch(()=>{}));
