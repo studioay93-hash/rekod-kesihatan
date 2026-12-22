@@ -890,6 +890,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.add){const k=t.dataset.add;return k==='vital'?go('vital'):k==='ubat'?go('ubat'):go('harian',{io:k})}
   if(medClick(t))return;
   if(apptClick(t))return;
+  if(calClick(t))return;
   if(t.dataset.io){S.io=t.dataset.io;return render()}
   if(t.dataset.mode&&S.tab==='ringkasan'){S.mode=t.dataset.mode;return render()}
   if(t.dataset.nav){const n=+t.dataset.nav;S.anchor=S.mode==='hari'?addDays(S.anchor,n):S.mode==='minggu'?addDays(S.anchor,7*n):(()=>{const d=new Date(S.anchor);return new Date(d.getFullYear(),d.getMonth()+n,1).getTime()})();
@@ -1009,7 +1010,7 @@ function medsView(){
   const groups=[];ds.forEach(d=>{const g=periodOf(d.slot);let x=groups.find(y=>y[0]===g);if(!x)groups.push(x=[g,[]]);x[1].push(d)});
   const all=meds(),act=all.filter(m=>m.aktif!==false),stop=all.filter(m=>m.aktif===false);
   const medItem=m=>`<div class="rec"><span class="i">${medIcon(m.jenis)}</span><div class="t"><b>${esc(m.nama)}</b>${m.dos?' · '+esc(m.dos):''} <span class="muted small">(${esc(labOf(MEDTYPE,m.jenis))})</span><small>${esc(medDesc(m))}${m.nota?' · '+esc(m.nota):''}</small>
-    <div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-mededit="${m.id}">✏️ ${L('Ubah','Edit')}</button><button class="btn sm" data-medstop="${m.id}">${m.aktif===false?'▶️ '+L('Sambung','Resume'):'⏸️ '+L('Hentikan','Stop')}</button><button class="btn sm danger" data-meddel="${m.id}">🗑 ${L('Padam','Delete')}</button></div></div></div>`;
+    <div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-mededit="${m.id}">✏️ ${L('Ubah','Edit')}</button>${(m.masa||[]).length&&m.aktif!==false?`<button class="btn sm" data-calmed="${m.id}">📅 ${L('Kalendar','Calendar')}</button>`:''}<button class="btn sm" data-medstop="${m.id}">${m.aktif===false?'▶️ '+L('Sambung','Resume'):'⏸️ '+L('Hentikan','Stop')}</button><button class="btn sm danger" data-meddel="${m.id}">🗑 ${L('Padam','Delete')}</button></div></div></div>`;
   const canNotif='Notification' in window;
   return `<h2>${L('Jadual Ubat','Medicine Schedule')}</h2>
   ${S.medEdit?medForm(S.medEdit==='new'?null:all.find(m=>m.id===S.medEdit)):''}
@@ -1027,8 +1028,9 @@ function medsView(){
     ${act.map(medItem).join('')||`<p class="muted small" style="margin:0 0 8px">${L('Tiada ubat aktif.','No active medicines.')}</p>`}
     ${stop.length?`<details style="margin-top:8px"><summary class="small">${L('Ubat dihentikan','Stopped medicines')} (${stop.length})</summary>${stop.map(medItem).join('')}</details>`:''}
     <button class="btn pri" data-medadd="1" style="margin-top:10px">➕ ${L('Tambah ubat','Add medicine')}</button>
+    ${act.some(m=>(m.masa||[]).length)?`<button class="btn sm" data-calmeds="1" style="margin-top:8px">📅 ${L('Tambah semua ubat ke kalendar telefon','Add all medicines to phone calendar')}</button>`:''}
   </div>
-  ${all.length?`<div class="card small"><b>🔔 ${L('Peringatan','Reminders')}</b><p class="muted" style="margin:4px 0 8px">${L('Bila tiba masa makan ubat semasa app dibuka, app akan memaparkan peringatan. Notifikasi telefon hanya berfungsi jika app sedang dibuka atau baru diletakkan di latar belakang — untuk peringatan yang pasti, gunakan juga penggera (alarm) telefon.','When a dose is due while the app is open, the app shows a reminder. Phone notifications only work while the app is open or recently in the background — for guaranteed reminders, also set phone alarms.')}</p>
+  ${all.length?`<div class="card small"><b>🔔 ${L('Peringatan','Reminders')}</b><p class="muted" style="margin:4px 0 8px">${L('Bila tiba masa makan ubat semasa app dibuka, app akan memaparkan peringatan. Notifikasi telefon hanya berfungsi jika app sedang dibuka atau baru diletakkan di latar belakang — untuk peringatan yang pasti (dengan bunyi & getaran walaupun app ditutup), tekan <b>📅 Kalendar</b> pada setiap ubat.','When a dose is due while the app is open, the app shows a reminder. Phone notifications only work while the app is open or recently in the background — for guaranteed reminders (with sound & vibration even when the app is closed), tap <b>📅 Calendar</b> on each medicine.')}</p>
     ${canNotif?(SET.medNotif&&Notification.permission==='granted'?`<span class="tag baik">${L('Notifikasi aktif','Notifications on')}</span> <button class="btn sm" data-mednotif="0">${L('Matikan','Turn off')}</button>`:`<button class="btn sm" data-mednotif="1">🔔 ${L('Aktifkan notifikasi','Turn on notifications')}</button>`):''}</div>`:''}
   <p class="disc">${L('Sentiasa ikut arahan doktor atau ahli farmasi. Jika terlupa satu dos, jangan gandakan dos seterusnya tanpa nasihat mereka.','Always follow your doctor’s or pharmacist’s instructions. If a dose is missed, do not double the next dose without their advice.')}</p>`;
 }
@@ -1083,7 +1085,7 @@ function apptRow(a,edit){
   return `<div class="rec" style="align-items:center${past?';opacity:.55':''}"${edit||a.virt?'':` data-apptedit="${a.id}" role="button" tabindex="0"`}>
     <div style="width:46px;text-align:center;border-radius:12px;padding:4px 0;background:${soon?'var(--pri)':'var(--glass-soft)'};color:${soon?'#fff':'var(--ink)'};border:1px solid var(--glass-border)"><div style="font-size:11px;font-weight:650">${esc(BULAN()[d.getMonth()].slice(0,3))}</div><div style="font-size:19px;font-weight:750;line-height:1.1">${d.getDate()}</div></div>
     <div class="t"><b>${apptIcon(a.jenis)} ${title}</b><small>${esc(HARI()[d.getDay()])}${sub?' · '+sub:''}</small></div>
-    ${edit?(a.virt?`<button class="btn sm" data-go="profil">✏️</button>`:`<div class="row" style="flex-wrap:nowrap;gap:5px"><button class="btn sm" data-apptedit="${a.id}" aria-label="${L('Ubah','Edit')}">✏️</button><button class="btn sm danger" data-apptdel="${a.id}" aria-label="${L('Padam','Delete')}">🗑</button></div>`)
+    ${edit?(a.virt?`<div class="row" style="flex-wrap:nowrap;gap:5px">${apptDays(a)>=0?`<button class="btn sm" data-calappt="${a.id}">📅</button>`:''}<button class="btn sm" data-go="profil">✏️</button></div>`:`<div class="row" style="flex-wrap:nowrap;gap:5px">${apptDays(a)>=0?`<button class="btn sm" data-calappt="${a.id}" aria-label="${L('Kalendar','Calendar')}">📅</button>`:''}<button class="btn sm" data-apptedit="${a.id}" aria-label="${L('Ubah','Edit')}">✏️</button><button class="btn sm danger" data-apptdel="${a.id}" aria-label="${L('Padam','Delete')}">🗑</button></div>`)
       :`<span class="tag ${n===0?'amaran':n===1?'perhatian':past?'':'info'}" style="${past?'background:var(--ink2)':''}">${apptWhen(n)}</span>`}
   </div>`;
 }
@@ -1110,7 +1112,7 @@ function apptCard(){
   return `<div class="card" id="apptCard"><h3>📅 ${L('Tarikh penting','Important dates')}</h3>
     ${shown.map(a=>apptRow(a,showAll)).join('')||`<p class="muted small" style="margin:0 0 6px">${L('Tiada temujanji akan datang.','No upcoming appointments.')}</p>`}
     ${showAll&&past.length?`<div class="sec" style="margin-top:12px">${L('Lepas','Past')}</div>${past.slice(0,10).map(a=>apptRow(a,true)).join('')}`:''}
-    ${edit?apptForm(edit==='new'?null:appts().find(a=>a.id===edit)):`<div class="row" style="margin-top:8px"><button class="btn sm" data-apptadd="1">➕ ${L('Tambah tarikh','Add date')}</button>${up.length>4||past.length||showAll?`<button class="btn sm" data-apptall="1">${showAll?L('Tutup','Close'):L('Lihat semua / urus','See all / manage')}${!showAll&&up.length>4?` (${up.length})`:''}</button>`:''}</div>`}
+    ${edit?apptForm(edit==='new'?null:appts().find(a=>a.id===edit)):`<div class="row" style="margin-top:8px"><button class="btn sm" data-apptadd="1">➕ ${L('Tambah tarikh','Add date')}</button>${up.length?`<button class="btn sm" data-calappts="1">📅 ${L('Ke kalendar','To calendar')}</button>`:''}${up.length>4||past.length||showAll?`<button class="btn sm" data-apptall="1">${showAll?L('Tutup','Close'):L('Lihat semua / urus','See all / manage')}${!showAll&&up.length>4?` (${up.length})`:''}</button>`:''}</div>`}
   </div>`;
 }
 function saveAppts(list){
@@ -1126,7 +1128,7 @@ function bindAppt(){
     if(!o.tarikh)return toast(L('Pilih tarikh','Choose a date'));
     const list=appts().slice(),i=list.findIndex(a=>a.id===o.id),a={...(i>=0?list[i]:{}),id:o.id||uid(),jenis:o.jenis,tarikh:o.tarikh,masa:o.masa,tempat:o.tempat,nota:o.nota,oleh:SY.nama||''};
     if(i>=0)list[i]=a;else list.push(a);
-    saveAppts(list);S.apptEdit=null;render();toast(L('Tarikh disimpan ✓','Date saved ✓'))});
+    saveAppts(list);S.apptEdit=null;render();toast(L('Tarikh disimpan ✓ — tekan 📅 untuk tambah ke kalendar telefon','Date saved ✓ — tap 📅 to add to your phone calendar'))});
 }
 function apptClick(t){
   const ds=t.dataset;
@@ -1142,6 +1144,89 @@ function apptClick(t){
 // Peringatan sekali setiap hari jika ada temujanji hari ini atau esok
 setTimeout(()=>{const k=dkey(Date.now());if(SET.apptToast===k)return;const n=apptList().filter(a=>{const d=apptDays(a);return d===0||d===1});
   if(n.length){SET.apptToast=k;saveSet();toast('📅 '+n.map(a=>`${labOf(APPT,a.jenis)} ${apptWhen(apptDays(a)).toLowerCase()}${a.masa?' '+a.masa:''}`).join(' · '))}},1200);
+
+/* ================= Tambah ke kalendar telefon (.ics) ================= */
+// Kalendar telefon memberi notifikasi dengan bunyi & getaran walaupun app ditutup
+const icsEsc=s=>String(s??'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+const icsDate=k=>String(k).replace(/-/g,'');                       // YYYYMMDD
+const icsDT=(k,hm)=>`${icsDate(k)}T${String(hm).replace(':','')}00`; // masa tempatan (floating)
+const icsStamp=()=>new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+// Lipat baris pada 73 bait UTF-8 tanpa memotong aksara (emoji)
+function icsFold(line){const enc=new TextEncoder(),o=[];let cur='',n=0;for(const ch of line){const b=enc.encode(ch).length;if(n+b>73){o.push(cur);cur=' ';n=1}cur+=ch;n+=b}o.push(cur);return o.join('\r\n')}
+const ICSDAY=['SU','MO','TU','WE','TH','FR','SA'];
+function addMin(hm,n){const[h,m]=hm.split(':').map(Number),t=(h*60+m+n+1440)%1440;return pad(Math.floor(t/60))+':'+pad(t%60)}
+function medEvents(m){
+  if(!(m.masa||[]).length||m.aktif===false)return[];
+  let st=dateMs(m.mula&&m.mula>dkey(Date.now())?m.mula:dkey(Date.now()));
+  if((m.hari||[]).length)for(let i=0;i<7&&!m.hari.map(Number).includes(new Date(st).getDay());i++)st=addDays(st,1); // mula pada hari yang dipilih
+  const start=dkey(st);
+  const who=firstName()?` — ${firstName()}`:'';
+  return m.masa.map(s=>{
+    const rr=['FREQ='+((m.hari||[]).length?'WEEKLY':'DAILY')];
+    if((m.hari||[]).length)rr.push('BYDAY='+m.hari.map(i=>ICSDAY[i]).join(','));
+    if(m.tamat)rr.push('UNTIL='+icsDT(m.tamat,'23:59'));
+    const desc=[m.dos&&`${L('Dos','Dose')}: ${m.dos}`,`${L('Jenis','Type')}: ${labOf(MEDTYPE,m.jenis)}`,labOf(MAKAN,m.makan||'bebas'),m.nota].filter(Boolean).join('\n');
+    return{uid:`ubat-${m.id}-${s.replace(':','')}@rekod-kesihatan`,title:`💊 ${m.nama}${m.dos?' ('+m.dos+')':''}${who}`,start:icsDT(start,s),end:icsDT(start,addMin(s,10)),rrule:rr.join(';'),desc,
+      alarms:['PT0M'],alarmText:`${L('Masa makan ubat','Medicine time')}: ${m.nama}${m.dos?' '+m.dos:''} — ${labOf(MAKAN,m.makan||'bebas')}`};
+  });
+}
+function apptEvent(a){
+  const who=firstName()?` — ${firstName()}`:'',title=`${apptIcon(a.jenis)} ${a.jenis==='lain'&&a.nota?a.nota:labOf(APPT,a.jenis)}${who}`;
+  const desc=[a.jenis!=='lain'&&a.nota,a.tempat&&`${L('Tempat','Place')}: ${a.tempat}`].filter(Boolean).join('\n');
+  const base={uid:`janji-${a.id}@rekod-kesihatan`,title,desc,loc:a.tempat||'',alarmText:title};
+  if(a.masa){const[h,m]=a.masa.split(':').map(Number),endHM=h>=23?'23:59':pad(h+1)+':'+pad(m);
+    return{...base,start:icsDT(a.tarikh,a.masa),end:icsDT(a.tarikh,endHM),alarms:['-P1D','-PT1H']}}
+  const next=dkey(addDays(dateMs(a.tarikh),1));
+  return{...base,allDay:true,start:icsDate(a.tarikh),end:icsDate(next),alarms:['-PT15H','PT7H']}; // 9 pagi sehari sebelum & 7 pagi pada hari itu
+}
+function buildICS(evs){
+  const st=icsStamp(),L2=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Rekod Kesihatan//MS','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
+  for(const e of evs){
+    L2.push('BEGIN:VEVENT','UID:'+e.uid,'DTSTAMP:'+st,e.allDay?'DTSTART;VALUE=DATE:'+e.start:'DTSTART:'+e.start,e.allDay?'DTEND;VALUE=DATE:'+e.end:'DTEND:'+e.end,'SUMMARY:'+icsEsc(e.title));
+    if(e.rrule)L2.push('RRULE:'+e.rrule);
+    if(e.desc)L2.push('DESCRIPTION:'+icsEsc(e.desc));
+    if(e.loc)L2.push('LOCATION:'+icsEsc(e.loc));
+    for(const t of e.alarms)L2.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(e.alarmText),'TRIGGER:'+t,'END:VALARM');
+    L2.push('END:VEVENT');
+  }
+  L2.push('END:VCALENDAR');
+  return L2.map(icsFold).join('\r\n')+'\r\n';
+}
+function openICS(evs,name){
+  if(!evs.length)return toast(L('Tiada jadual untuk ditambah','Nothing to add'));
+  const blob=new Blob([buildICS(evs)],{type:'text/calendar;charset=utf-8'}),url=URL.createObjectURL(blob);
+  if(isIOS){location.href=url}   // Safari/iPhone terus memaparkan "Tambah ke Kalendar"
+  else{const a=document.createElement('a');a.href=url;a.download=name+'.ics';document.body.append(a);a.click();a.remove()}
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+// Pautan Google Calendar (untuk Android yang guna Google Calendar — ia tidak membuka fail .ics)
+function gcalLink(e){
+  const q=new URLSearchParams({action:'TEMPLATE',text:e.title,dates:`${e.start}/${e.end}`,details:e.desc||''});
+  if(e.loc)q.set('location',e.loc);if(e.rrule)q.set('recur','RRULE:'+e.rrule);
+  return 'https://calendar.google.com/calendar/render?'+q;
+}
+function calDialog(evs,name,title){
+  if(!evs.length)return toast(L('Tiada jadual untuk ditambah','Nothing to add'));
+  const d=$('#dlg'),android=/Android/i.test(navigator.userAgent);
+  d.innerHTML=`<h3>📅 ${esc(title)}</h3>
+    <p class="small" style="margin-top:0">${L('Kalendar telefon akan memberi notifikasi dengan bunyi dan getaran pada masanya, walaupun app ini ditutup.','Your phone calendar will notify you with sound and vibration on time, even when this app is closed.')}</p>
+    <button class="btn pri" id="calIcs">📲 ${isIOS?L('Tambah ke Kalendar iPhone','Add to iPhone Calendar'):L('Muat turun fail kalendar (.ics)','Download calendar file (.ics)')}</button>
+    <p class="small muted">${isIOS?L('Tekan "Tambah semua" pada skrin yang muncul.','Tap "Add All" on the screen that appears.'):L('Buka fail yang dimuat turun dengan app Kalendar (cth. Samsung Calendar, Outlook).','Open the downloaded file with your Calendar app (e.g. Samsung Calendar, Outlook).')}</p>
+    ${android||!isIOS?`<div class="sec" style="margin-top:10px">${L('Guna Google Calendar?','Using Google Calendar?')}</div>
+      <p class="small muted" style="margin-top:2px">${L('Tambah satu per satu. Peringatan mengikut tetapan lalai Google Calendar — semak selepas disimpan.','Add one by one. Reminders follow Google Calendar’s default — check after saving.')}</p>
+      <div class="row">${evs.slice(0,12).map(e=>`<a class="btn sm" href="${esc(gcalLink(e))}" target="_blank" rel="noopener">${esc(e.allDay?fmtDate(dateMs(e.start.slice(0,4)+'-'+e.start.slice(4,6)+'-'+e.start.slice(6,8))):e.start.slice(9,11)+':'+e.start.slice(11,13))} · ${esc(e.title.replace(/ — .*$/,'').slice(0,28))}</a>`).join('')}</div>`:''}
+    <p class="small muted" style="margin-bottom:12px">${L('Jika jadual diubah dalam app, padam acara lama dalam kalendar dan tambah semula.','If the schedule changes in the app, delete the old events in your calendar and add them again.')}</p>
+    <button class="btn sm" id="calClose">${L('Tutup','Close')}</button>`;
+  d.showModal();$('#calIcs').onclick=()=>{openICS(evs,name)};$('#calClose').onclick=()=>d.close();
+}
+function calClick(t){
+  const ds=t.dataset;
+  if(ds.calmed){const m=meds().find(x=>x.id===ds.calmed);if(m)calDialog(medEvents(m),'ubat-'+m.nama.toLowerCase().replace(/[^a-z0-9]+/g,'-'),m.nama);return true}
+  if(ds.calmeds){calDialog(meds().flatMap(medEvents),'jadual-ubat',L('Semua ubat ke kalendar','All medicines to calendar'));return true}
+  if(ds.calappt){const a=apptList().find(x=>x.id===ds.calappt);if(a)calDialog([apptEvent(a)],'temujanji-'+a.tarikh,labOf(APPT,a.jenis)+' · '+fmtDate(a.t));return true}
+  if(ds.calappts){calDialog(apptList().filter(a=>apptDays(a)>=0).map(apptEvent),'tarikh-penting',L('Semua tarikh penting ke kalendar','All important dates to calendar'));return true}
+  return false;
+}
 
 /* ================= Kongsi online (Google Sheets melalui Apps Script) ================= */
 const SYKEY='rekodLimfoma.sync';
