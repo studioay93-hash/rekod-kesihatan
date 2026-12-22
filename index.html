@@ -161,7 +161,7 @@ fieldset{border:0;padding:0;margin:0 0 12px}legend{font-size:13px;color:var(--in
 .tag.kritikal{background:var(--crit)}.tag.amaran{background:var(--serious)}.tag.perhatian{background:var(--warn);color:#0b0b0b}.tag.baik{background:var(--good)}.tag.info{background:var(--s1)}
 
 /* Rekod pantas */
-.quick{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .quick button{border:1px solid var(--glass-border);background:var(--glass-soft);border-radius:18px;padding:11px 2px;font:inherit;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:inset 0 1px 0 var(--hl);transition:transform .12s}
 .quick button:active{transform:scale(.94)}
 .quick button .i{font-size:24px}
@@ -275,7 +275,7 @@ const DRINK=[['air','Air kosong','Plain water'],['ons','Susu / ONS (cth. Ensure)
 const URINE=[['jernih','Jernih','Clear','#eef3f8'],['kuningmuda','Kuning muda','Light yellow','#f7e9a0'],['kuning','Kuning','Yellow','#f2cf4a'],['pekat','Kuning pekat / gelap','Dark yellow','#d29a1e'],['oren','Oren / merah jambu','Orange / pink','#e98a5a'],['merah','Merah / berdarah','Red / bloody','#c0392b'],['coklat','Coklat (seperti teh)','Brown (tea-coloured)','#7a4a1f']];
 const BRISTOL=[[1,'Ketul keras berasingan (sembelit teruk)','Separate hard lumps (severe constipation)'],[2,'Berketul seperti sosej (sembelit)','Lumpy sausage (constipation)'],[3,'Sosej dengan retak di permukaan','Sausage with cracks'],[4,'Lembut & licin (normal)','Smooth & soft (normal)'],[5,'Ketulan lembut, tepi jelas','Soft blobs, clear edges'],[6,'Lembik, tepi tidak rata','Mushy, ragged edges'],[7,'Cair sepenuhnya (cirit-birit)','Entirely liquid (diarrhoea)']];
 const STOOL=[['coklat','Coklat','Brown'],['pucat','Kuning / pucat','Yellow / pale'],['hijau','Hijau','Green'],['hitam','Hitam (seperti tar)','Black (tar-like)'],['darah','Ada darah merah','Red blood']];
-const TYPES={vital:['❤️','Vital','Vitals'],makan:['🍽️','Makan','Food'],minum:['💧','Minum','Drink'],kencing:['🚻','Kencing','Urine'],berak:['🧻','Berak','Stool']};
+const TYPES={vital:['❤️','Vital','Vitals'],makan:['🍽️','Makan','Food'],minum:['💧','Minum','Drink'],kencing:['🚻','Kencing','Urine'],berak:['🧻','Berak','Stool'],ubat:['💊','Ubat','Meds']};
 const tName=k=>SET.lang==='en'?TYPES[k][2]:TYPES[k][1];
 
 const SEL=(...a)=>[['','— pilih —','— select —'],...a];
@@ -362,7 +362,7 @@ function dayIO(t0){
   const t1=addDays(t0,1),rs=DB.records.filter(r=>r.ts>=t0&&r.ts<t1);
   const by=k=>rs.filter(r=>r.type===k);
   const m=by('makan'),mi=by('minum'),k=by('kencing'),b=by('berak');
-  return{t:t0,any:rs.some(r=>r.type!=='vital'),fluid:sum(mi.map(r=>+r.ml||0)),nMinum:mi.length,food:avg(m.map(r=>+r.porsi)),nMakan:m.length,
+  return{t:t0,any:rs.some(r=>r.type!=='vital'&&r.type!=='ubat'),fluid:sum(mi.map(r=>+r.ml||0)),nMinum:mi.length,food:avg(m.map(r=>+r.porsi)),nMakan:m.length,
     nUrine:k.length,dark:k.filter(r=>r.warna==='pekat').length,brown:k.filter(r=>r.warna==='coklat').length,red:k.filter(r=>r.warna==='oren'||r.warna==='merah'),
     painUrine:k.filter(r=>r.sakit).length,nBM:b.length,diarrhea:b.filter(r=>+r.bristol>=6).length,hard:b.filter(r=>+r.bristol<=2).length,
     blood:b.filter(r=>r.warna==='hitam'||r.warna==='darah').length};
@@ -489,13 +489,18 @@ function analyze(r){
     if(gap>=3){const g=r0(Math.floor(gap));add('amaran',L('Tidak buang air besar ≥3 hari','No bowel movement for ≥3 days'),L(`Kali terakhir ${g} hari lalu. ${hasVinca()?'Vincristine/vinblastine dan ubat anti-loya (cth. ondansetron) sering menyebabkan sembelit. ':''}Minum lebih, tambah serat dan bergerak. Hubungi doktor jika perut kembung, sakit atau muntah.`,`Last one ${g} days ago. ${hasVinca()?'Vincristine/vinblastine and anti-sickness drugs (e.g. ondansetron) often cause constipation. ':''}Drink more, add fibre and keep moving. Contact the doctor if bloated, in pain or vomiting.`));bIssue=true}}
   if(io.bmTotal&&!bIssue)normal.push(L('buang air besar','bowels'));
 
+  // Ubat
+  const md=medAdherence(r);
+  if(md.missed||md.skipped){const names=Object.values(md.by).filter(b=>b.missed||b.skipped).map(b=>`${b.nama} (${b.missed+b.skipped})`).join(', ');
+    add('perhatian',L('Dos ubat terlepas','Missed medicine doses'),L(`${md.missed?md.missed+' dos belum direkod diambil':''}${md.missed&&md.skipped?', ':''}${md.skipped?md.skipped+' dos dilangkau':''}: ${names}. Jika terlupa, ikut arahan doktor atau ahli farmasi — jangan gandakan dos tanpa nasihat. Maklumkan doktor jika ubat kerap terlepas atau tidak dapat ditelan (cth. kerana muntah).`,`${md.missed?md.missed+' dose(s) not logged as taken':''}${md.missed&&md.skipped?', ':''}${md.skipped?md.skipped+' skipped':''}: ${names}. If forgotten, follow your doctor’s or pharmacist’s advice — do not double up without advice. Tell the doctor if doses are often missed or cannot be kept down (e.g. vomiting).`))}
+  else if(md.sched)normal.push(L('pengambilan ubat','medicine intake'));
   // Nadir kemo
   const cd=chemoDay(Math.min(r.e-1,now));
   if(cd!=null&&cd>=7&&cd<=14)add('info',L(`Tempoh nadir (hari ke-${cd} selepas kemo)`,`Nadir period (day ${cd} after chemo)`),L(`Sel darah putih biasanya paling rendah pada hari 7–14. Amalkan cuci tangan, pakai pelitup di tempat sesak, elak orang yang sakit, makan makanan yang dimasak sepenuhnya, dan ukur suhu sekurang-kurangnya 2 kali sehari.`,`White cells are usually lowest on days 7–14. Wash hands often, wear a mask in crowds, avoid sick people, eat thoroughly cooked food, and check temperature at least twice a day.`));
 
   if(normal.length)add('baik',L('Dalam julat normal','Within normal range'),L(`Bacaan ${normal.join(', ')} berada dalam julat yang dijangka. Teruskan merekod secara konsisten.`,`Readings for ${normal.join(', ')} are within the expected range. Keep recording consistently.`));
   items.sort((a,b)=>ORDER[a.lvl]-ORDER[b.lvl]);
-  return{items,st,io,V,recs,days,sym,target};
+  return{items,st,io,V,recs,days,sym,target,md};
 }
 const LVL={kritikal:['KRITIKAL','CRITICAL'],amaran:['AMARAN','WARNING'],perhatian:['PERHATIAN','ATTENTION'],baik:['STABIL','STABLE'],info:['TIADA DATA','NO DATA']};
 function conclusion(a,mode){
@@ -506,8 +511,8 @@ function conclusion(a,mode){
     perhatian:L('Keadaan secara umum stabil, dengan beberapa perkara kecil yang boleh diperbaiki.','Generally stable, with a few minor things to improve.'),
     baik:L('Keadaan stabil — semua parameter yang direkod berada dalam julat normal.','Stable — all recorded parameters are within the normal range.')};
   const per={hari:L('hari ini','this day'),minggu:L('minggu ini','this week'),bulan:L('bulan ini','this month')}[mode];
-  const nv=a.V.length,nd=a.recs.length-nv;
-  return{lvl:w,text:`${T[w]} (${L(`${nv} rekod vital dan ${nd} rekod harian ${per}`,`${nv} vital and ${nd} daily records ${per}`)}.)`};
+  const nv=a.V.length,nu=a.recs.filter(x=>x.type==='ubat').length,nd=a.recs.length-nv-nu;
+  return{lvl:w,text:`${T[w]} (${L(`${nv} rekod vital, ${nd} rekod harian${nu?` dan ${nu} rekod ubat`:''} ${per}`,`${nv} vital, ${nd} daily${nu?` and ${nu} medicine`:''} records ${per}`)}.)`};
 }
 
 /* ================= Carta (SVG) ================= */
@@ -562,6 +567,7 @@ function recSummary(r){
   switch(r.type){
     case 'vital':{const a=[];if(num(r.bpm)!=null)a.push(`${L('Nadi','Pulse')} ${r.bpm}`);if(num(r.spo2)!=null)a.push(`SpO₂ ${r.spo2}%`);if(num(r.sys)!=null||num(r.dia)!=null)a.push(`${L('TD','BP')} ${r.sys??'–'}/${r.dia??'–'}`);if(num(r.temp)!=null)a.push(`${r.temp}°C`);if(num(r.weight)!=null)a.push(`${r.weight} kg`);if(num(r.letih)!=null)a.push(`${L('Letih','Fatigue')} ${r.letih}/10`);if(num(r.sakit)!=null)a.push(`${L('Sakit','Pain')} ${r.sakit}/10`);if(num(r.urik)!=null)a.push(`${L('Asid urik','Uric acid')} ${r.urik} µmol/L`);
       return a.join(' · ')+((r.sym||[]).length?`<small>${L('Simptom','Symptoms')}: ${esc(r.sym.map(s=>labOf(SYM,s)).join(', '))}</small>`:'')}
+    case 'ubat':return `${esc(r.nama)}${r.dos?' · '+esc(r.dos):''} — ${r.status==='langkau'?L('dilangkau','skipped'):L('diambil','taken')}${r.slot?`<small>${L('Jadual','Scheduled')} ${esc(r.slot)}${r.oleh?' · '+esc(r.oleh):''}</small>`:r.oleh?`<small>${esc(r.oleh)}</small>`:''}`;
     case 'makan':return `${esc(labOf(MEAL,r.waktu)||tName('makan'))}${r.makanan?': '+esc(r.makanan):''} — ${labOf(PORSI,r.porsi)}${r.selera?`<small>${L('Selera','Appetite')}: ${esc(labOf(SELERA,r.selera))}</small>`:''}`;
     case 'minum':return `${esc(labOf(DRINK,r.jenis))} · ${r.ml} ml`;
     case 'kencing':return `${esc(labOf(URINE,r.warna))}${r.ml?` · ~${r.ml} ml`:''}${r.sakit?' · '+L('pedih','burning'):''}`;
@@ -577,7 +583,7 @@ function chipsRadio(name,list,checked){return `<div class="chips">${list.map(o=>
 
 /* ================= Paparan ================= */
 const S={tab:'utama',mode:'minggu',anchor:Date.now(),io:'makan'};
-const TABS=[['utama','🏠','Utama','Home'],['vital','❤️','Vital','Vitals'],['harian','🍽️','Harian','Daily'],['ringkasan','📊','Rumusan','Summary'],['profil','👤','Pesakit','Patient']];
+const TABS=[['utama','🏠','Utama','Home'],['vital','❤️','Vital','Vitals'],['harian','🍽️','Harian','Daily'],['ubat','💊','Ubat','Meds'],['ringkasan','📊','Rumusan','Summary'],['profil','👤','Pesakit','Patient']];
 function chrome(){
   document.documentElement.lang=SET.lang;
   const title=appTitle();
@@ -602,7 +608,7 @@ function applyTheme(){
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(SET.theme==='auto')applyTheme()});
 function setLang(l){SET.lang=l;saveSet();render()}
 function setTheme(t){SET.theme=t;saveSet();applyTheme();render()}
-function go(tab,extra){S.tab=tab;Object.assign(S,extra||{});render();window.scrollTo(0,0)}
+function go(tab,extra){if(tab==='ubat'&&S.tab!=='ubat'){S.medDay=sod(Date.now());S.medEdit=null}S.tab=tab;Object.assign(S,extra||{});render();window.scrollTo(0,0)}
 function render(){S.dirty=false;chrome();const v=$('#view');v.innerHTML=`<div class="view">${VIEWS[S.tab]()}</div>`;(BIND[S.tab]||(()=>{}))(v)}
 
 const VIEWS={
@@ -634,6 +640,7 @@ utama(){
     ${flags.length?flags.slice(0,5).map(alertHTML).join('')+(crit?`<div class="row">${callBtn()}</div>`:''):`<p class="muted small">${L('Tiada amaran setakat ini.','No alerts so far.')} ${a.recs.length?'':L('Belum ada rekod hari ini.','No records today yet.')}</p>`}
     ${flags.length>5?`<button class="btn sm" data-go="ringkasan" data-mode="hari">${L('Lihat semua','See all')} (${flags.length})</button>`:''}
   </div>
+  ${medsTodayCard()}
   <div class="card">
     <h3>${L('Ringkasan hari ini','Today at a glance')}</h3>
     <div class="tiles">
@@ -675,7 +682,7 @@ vital(){
   <div class="card small muted"><b>${L('Panduan ukuran:','Measuring tips:')}</b> ${L('ukur suhu sekurang-kurangnya 2 kali sehari semasa kemoterapi (pagi & petang) dan bila-bila masa rasa tidak sihat. Ukur tekanan darah selepas duduk rehat 5 minit. Timbang berat pada waktu yang sama setiap pagi, selepas ke tandas.','check temperature at least twice daily during chemotherapy (morning & evening) and whenever feeling unwell. Measure blood pressure after 5 minutes of seated rest. Weigh at the same time each morning, after using the toilet.')}</div>`;
 },
 harian(){
-  const t=S.io,r=getRange('hari',Date.now()),today=DB.records.filter(x=>x.ts>=r.s&&x.ts<r.e&&x.type!=='vital');
+  const t=S.io,r=getRange('hari',Date.now()),today=DB.records.filter(x=>x.ts>=r.s&&x.ts<r.e&&x.type!=='vital'&&x.type!=='ubat');
   const F={
     makan:`<fieldset><legend>${L('Waktu makan','Meal')}</legend>${chipsRadio('waktu',MEAL,guessMeal())}</fieldset>
       <label>${L('Apa yang dimakan','What was eaten')}<input name="makanan" placeholder="${L('cth. bubur ayam, telur rebus','e.g. chicken porridge, boiled egg')}"></label>
@@ -735,6 +742,10 @@ ringkasan(){
       <div class="tile"><div class="k">${L('Buang air besar','Bowel movements')}</div><div class="v">${io.bmTotal}<small>×</small></div><div class="d">${io.diarrheaTotal} ${L('kali cair/lembik','loose')}</div></div>
     </div>
   </div>
+  ${a.md.sched||a.recs.some(x=>x.type==='ubat')?(()=>{const md=a.md,prn={};a.recs.filter(x=>x.type==='ubat'&&!x.slot).forEach(x=>prn[x.nama]=(prn[x.nama]||0)+1);
+    return `<div class="card"><h3>💊 ${L('Ubat','Medicines')}</h3>${md.sched?`<p class="small" style="margin-top:0">${L(`Diambil <b>${md.taken}</b> daripada ${md.sched} dos berjadual (${r0(md.taken/md.sched*100)}%)`,`Taken <b>${md.taken}</b> of ${md.sched} scheduled doses (${r0(md.taken/md.sched*100)}%)`)}${md.missed?` · ${md.missed} ${L('terlepas','missed')}`:''}${md.skipped?` · ${md.skipped} ${L('dilangkau','skipped')}`:''}</p>
+      <table><thead><tr><th>${L('Ubat','Medicine')}</th><th class="n">${L('Diambil','Taken')}</th><th class="n">${L('Terlepas','Missed')}</th></tr></thead><tbody>${Object.values(md.by).map(b=>`<tr><td>${esc(b.nama)}${b.dos?` <span class="muted small">${esc(b.dos)}</span>`:''}</td><td class="n">${b.taken}/${b.sched}</td><td class="n">${b.missed+b.skipped||'–'}</td></tr>`).join('')}</tbody></table>`:''}
+      ${Object.keys(prn).length?`<p class="small muted" style="margin:8px 0 0">${L('Ubat bila perlu','As-needed')}: ${Object.entries(prn).map(([k,v])=>`${esc(k)} ${v}×`).join(', ')}</p>`:''}</div>`})():''}
   ${symList.length?`<div class="card"><h3>${L('Simptom dilaporkan','Reported symptoms')}</h3><table><tbody>${symList.map(([k,v])=>`<tr><td>${esc(labOf(SYM,k))}</td><td class="n">${v}×</td></tr>`).join('')}</tbody></table></div>`:''}
   <h2 style="margin-top:20px">${L('Carta','Charts')}</h2><div class="charts">
   ${chart({title:L('Suhu badan (°C)','Body temperature (°C)'),r,mode:S.mode,band:[36.1,37.4],pad:.5,series:[{name:'',color:'var(--s1)',pts:vitalPts(a.V,'temp',S.mode,'°C',1)}]})}
@@ -749,6 +760,7 @@ ringkasan(){
   <div class="row noprint" style="margin:8px 0 4px"><button class="btn" id="btnCopy">📋 ${L('Salin laporan untuk doktor','Copy report for doctor')}</button>${navigator.share?`<button class="btn" id="btnShare">📤 ${L('Kongsi','Share')}</button>`:''}<button class="btn" onclick="window.print()">🖨 ${L('Cetak','Print')}</button></div>
   <p class="disc">${L('Cadangan dijana secara automatik berdasarkan julat rujukan umum dan bukan diagnosis. Sentiasa ikut arahan pasukan onkologi anda.','Advice is generated automatically from general reference ranges and is not a diagnosis. Always follow your oncology team’s instructions.')}</p>`;
 },
+ubat(){return medsView()},
 profil(){
   const p=P(),lw=latestWeight(),a=age(),b=bmi(lw);
   const field=([k,ms,en,t])=>{
@@ -818,13 +830,14 @@ ringkasan(){
   $('#btnCopy').onclick=async()=>{const t=reportText();try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}toast(L('Laporan disalin ✓','Report copied ✓'))};
   const sh=$('#btnShare');if(sh)sh.onclick=()=>navigator.share({title:appTitle(),text:reportText()}).catch(()=>{});
 },
+ubat(){bindMeds()},
 profil(){
   bindSync();
   $('#fProfil').addEventListener('submit',e=>{e.preventDefault();const{o}=readForm(e.target);DB.profile=Object.assign(DB.profile,o);save();syncProf();render();toast(L('Butiran pesakit disimpan ✓','Patient details saved ✓'))});
   $('#btnExport').onclick=()=>download(`${fileBase()}-${dkey(Date.now())}.json`,JSON.stringify(DB,null,1),'application/json');
-  $('#btnCsv').onclick=()=>{const cols=['date','time','type','bpm','spo2','sys','dia','temp','weight','fatigue','pain','uric_acid_umol_l','symptoms','meal','food','portion_pct','appetite','drink','ml','colour','bristol','pain_flag','notes'];
+  $('#btnCsv').onclick=()=>{const cols=['date','time','type','bpm','spo2','sys','dia','temp','weight','fatigue','pain','uric_acid_umol_l','symptoms','meal','food','portion_pct','appetite','drink','ml','colour','bristol','pain_flag','medicine','dose','scheduled','med_status','notes'];
     const q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
-    const rows=[...DB.records].sort((a,b)=>a.ts-b.ts).map(r=>[dkey(r.ts),fmtTime(r.ts),tName(r.type),r.bpm,r.spo2,r.sys,r.dia,r.temp,r.weight,r.letih,r.sakit,r.urik,(r.sym||[]).map(s=>labOf(SYM,s)).join('; '),r.waktu&&labOf(MEAL,r.waktu),r.makanan,r.porsi,r.selera&&labOf(SELERA,r.selera),r.jenis&&labOf(DRINK,r.jenis),r.ml,r.type==='kencing'?labOf(URINE,r.warna):r.type==='berak'?labOf(STOOL,r.warna):'',r.bristol,(r.type==='kencing'||r.type==='berak')&&r.sakit?'✓':'',r.nota].map(q).join(','));
+    const rows=[...DB.records].sort((a,b)=>a.ts-b.ts).map(r=>[dkey(r.ts),fmtTime(r.ts),tName(r.type),r.bpm,r.spo2,r.sys,r.dia,r.temp,r.weight,r.letih,r.sakit,r.urik,(r.sym||[]).map(s=>labOf(SYM,s)).join('; '),r.waktu&&labOf(MEAL,r.waktu),r.makanan,r.porsi,r.selera&&labOf(SELERA,r.selera),r.jenis&&labOf(DRINK,r.jenis),r.ml,r.type==='kencing'?labOf(URINE,r.warna):r.type==='berak'?labOf(STOOL,r.warna):'',r.bristol,(r.type==='kencing'||r.type==='berak')&&r.sakit?'✓':'',r.type==='ubat'?r.nama:'',r.type==='ubat'?r.dos:'',r.slot||'',r.type==='ubat'?(r.status==='langkau'?'skipped':'taken'):'',r.nota].map(q).join(','));
     download(`${fileBase()}-${dkey(Date.now())}.csv`,'﻿'+cols.join(',')+'\n'+rows.join('\n'),'text/csv')};
   $('#fileImport').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const d=JSON.parse(t);if(!d||!Array.isArray(d.records))throw 0;
     if(syncOn()){if(confirm(L(`Gabungkan ${d.records.length} rekod daripada fail ke dalam bilik dikongsi? Rekod sedia ada tidak dipadam.`,`Merge ${d.records.length} records from the file into the shared room? Existing records are not deleted.`))){const have=new Set(DB.records.map(r=>r.id)),add=d.records.filter(r=>r&&r.id&&!have.has(r.id));const keep=DB.records;DB={profile:Object.keys(DB.profile).length?DB.profile:(d.profile||{}),records:add};migrate();DB.records=keep.concat(DB.records);save();add.forEach(r=>markDirty(r.id));render();toast(L(`${add.length} rekod baharu diimport ✓`,`${add.length} new records imported ✓`))}}
@@ -852,6 +865,9 @@ function reportText(){
   O.push(`${L('Tempoh','Period')}: ${rangeLabel(S.mode,r)}`,'',L('TANDA VITAL','VITAL SIGNS'));
   line(L('Nadi (BPM)','Pulse (BPM)'),'bpm');line('SpO₂ (%)','spo2');line(L('Sistolik (mmHg)','Systolic (mmHg)'),'sys');line(L('Diastolik (mmHg)','Diastolic (mmHg)'),'dia');line(L('Suhu (°C)','Temperature (°C)'),'temp',1);line(L('Berat (kg)','Weight (kg)'),'weight',1);line(L('Letih (0–10)','Fatigue (0–10)'),'letih',1);line(L('Sakit (0–10)','Pain (0–10)'),'sakit',1);line(L('Asid urik (µmol/L)','Uric acid (µmol/L)'),'urik');
   O.push('',L('PENGAMBILAN & PENYINGKIRAN','INTAKE & OUTPUT'),`- ${L('Cecair','Fluids')}: ${r0(io.fluidAvg)} ml/${L('hari','day')}`,`- ${L('Makanan dihabiskan','Food eaten')}: ${io.foodAvg==null?'–':r0(io.foodAvg)+'%'} (${io.nMakan} ${L('kali','meals')})`,`- ${tName('kencing')}: ${io.urineTotal}×${S.mode!=='hari'?` (${L('purata','avg')} ${r1(io.urineAvg)}/${L('hari','day')})`:''}`,`- ${L('Buang air besar','Bowel movements')}: ${io.bmTotal}× (${io.diarrheaTotal} ${L('cair/lembik','loose')})`);
+  if(a.md.sched){const md=a.md;O.push('',L('UBAT','MEDICINES')+`: ${L('diambil','taken')} ${md.taken}/${md.sched} ${L('dos berjadual','scheduled doses')} (${r0(md.taken/md.sched*100)}%)`);Object.values(md.by).forEach(b=>O.push(`- ${b.nama}${b.dos?' '+b.dos:''}: ${b.taken}/${b.sched}${b.missed?`, ${b.missed} ${L('terlepas','missed')}`:''}${b.skipped?`, ${b.skipped} ${L('dilangkau','skipped')}`:''}`))}
+  {const prn={};a.recs.filter(x=>x.type==='ubat'&&!x.slot).forEach(x=>prn[x.nama]=(prn[x.nama]||0)+1);if(Object.keys(prn).length)O.push(`- ${L('Bila perlu','As needed')}: ${Object.entries(prn).map(([k,v])=>`${k} ${v}×`).join(', ')}`)}
+  {const ml=meds().filter(m=>m.aktif!==false);if(ml.length)O.push('',L('SENARAI UBAT SEMASA','CURRENT MEDICINES')+':',...ml.map(m=>`- ${m.nama}${m.dos?' '+m.dos:''} (${labOf(MEDTYPE,m.jenis)}): ${medDesc(m)}`))}
   const sy=Object.entries(a.sym);if(sy.length)O.push('',L('SIMPTOM','SYMPTOMS')+': '+sy.map(([k,v])=>`${labOf(SYM,k)} (${v})`).join(', '));
   O.push('',L('KESIMPULAN','CONCLUSION')+': '+c.text,'',L('CADANGAN','RECOMMENDATIONS')+':');a.items.forEach(i=>O.push(`- [${LVL[i.lvl][SET.lang==='en'?1:0]}] ${i.title}: ${i.text}`));
   O.push('',`${L('Dijana pada','Generated on')} ${fmtDate(Date.now())} ${fmtTime(Date.now())}.`);
@@ -868,7 +884,8 @@ document.addEventListener('click',e=>{
   if(t.dataset.theme)return setTheme(t.dataset.theme);
   if(t.dataset.tab)return go(t.dataset.tab);
   if(t.dataset.go)return go(t.dataset.go,t.dataset.mode?{mode:t.dataset.mode,anchor:Date.now()}:{});
-  if(t.dataset.add){const k=t.dataset.add;return k==='vital'?go('vital'):go('harian',{io:k})}
+  if(t.dataset.add){const k=t.dataset.add;return k==='vital'?go('vital'):k==='ubat'?go('ubat'):go('harian',{io:k})}
+  if(medClick(t))return;
   if(t.dataset.io){S.io=t.dataset.io;return render()}
   if(t.dataset.mode&&S.tab==='ringkasan'){S.mode=t.dataset.mode;return render()}
   if(t.dataset.nav){const n=+t.dataset.nav;S.anchor=S.mode==='hari'?addDays(S.anchor,n):S.mode==='minggu'?addDays(S.anchor,7*n):(()=>{const d=new Date(S.anchor);return new Date(d.getFullYear(),d.getMonth()+n,1).getTime()})();
@@ -877,6 +894,170 @@ document.addEventListener('click',e=>{
   if(t.dataset.pee){addRecord({type:'kencing',ts:Date.now(),warna:'kuningmuda',ml:null,sakit:false,nota:''});render();return toast(L('Kencing direkod ✓','Urine logged ✓'))}
   if(t.dataset.del){if(confirm(L('Padam rekod ini?','Delete this record?'))){DB.records=DB.records.filter(r=>r.id!==t.dataset.del);save();syncDel(t.dataset.del);render();toast(L('Rekod dipadam','Record deleted'))}}
 });
+
+/* ================= Jadual ubat ================= */
+// Senarai ubat disimpan dalam DB.profile.meds (ikut segerak profil); setiap dos yang diambil/dilangkau ialah rekod jenis 'ubat'
+const MEDTYPE=[['tablet','Tablet / pil','Tablet / pill','💊'],['kapsul','Kapsul','Capsule','💊'],['cecair','Cecair / sirap','Liquid / syrup','🥄'],['suntikan','Suntikan','Injection','💉'],['titis','Titisan (mata/telinga/hidung)','Drops','💧'],['sedut','Sedutan / inhaler','Inhaler','🌬️'],['sapu','Krim / sapuan','Cream / ointment','🧴'],['kumur','Ubat kumur','Mouthwash','🫧'],['tampal','Tampalan','Patch','🩹'],['lain','Lain-lain','Other','⚕️']];
+const MAKAN=[['selepas','Selepas makan','After food'],['sebelum','Sebelum makan','Before food'],['bersama','Bersama makanan','With food'],['kosong','Perut kosong','Empty stomach'],['tidur','Sebelum tidur','At bedtime'],['bebas','Bila-bila masa','Any time']];
+const MEDPRESET=()=>[[L('1× sehari','Once daily'),['08:00']],[L('2× sehari','Twice daily'),['08:00','20:00']],[L('3× sehari','3× daily'),['08:00','14:00','20:00']],[L('4× sehari','4× daily'),['08:00','12:00','16:00','20:00']],[L('Bila perlu','As needed'),[]]];
+const medIcon=j=>(MEDTYPE.find(x=>x[0]===j)||MEDTYPE.at(-1))[3];
+const meds=()=>Array.isArray(DB.profile.meds)?DB.profile.meds:[];
+const slotMs=(t0,s)=>{const[h,m]=String(s).split(':').map(Number);const d=new Date(t0);d.setHours(h||0,m||0,0,0);return d.getTime()};
+const LATE=60*60e3; // dos dikira "terlepas" 1 jam selepas masa yang dijadualkan
+function medActive(m,t0){const k=dkey(t0);return m.aktif!==false&&(!m.mula||k>=m.mula)&&(!m.tamat||k<=m.tamat)&&(!(m.hari||[]).length||m.hari.map(Number).includes(new Date(t0).getDay()))}
+function medLog(medId,day,slot){return DB.records.find(r=>r.type==='ubat'&&r.medId===medId&&r.tarikh===day&&r.slot===slot)}
+function dosesFor(t0){
+  const day=dkey(t0),now=Date.now();
+  return meds().filter(m=>medActive(m,t0)).flatMap(m=>(m.masa||[]).map(s=>{const at=slotMs(t0,s),log=medLog(m.id,day,s);
+    return{m,slot:s,at,day,log,st:log?log.status:at>now?'nanti':now-at>LATE?'terlepas':'sekarang'}})).sort((a,b)=>a.at-b.at||a.m.nama.localeCompare(b.m.nama));
+}
+function prnLogs(t0){const day=dkey(t0);return DB.records.filter(r=>r.type==='ubat'&&r.tarikh===day&&!r.slot).sort((a,b)=>a.ts-b.ts)}
+function medAdherence(r){ // dos yang sudah lepas masanya dalam tempoh r
+  const now=Date.now(),o={sched:0,taken:0,skipped:0,missed:0,by:{}};
+  for(const t of dayList(r)){if(t>now)break;
+    for(const d of dosesFor(t)){if(d.at>now-LATE&&!d.log)continue;
+      const b=o.by[d.m.id]||(o.by[d.m.id]={nama:d.m.nama,dos:d.m.dos,sched:0,taken:0,skipped:0,missed:0});
+      o.sched++;b.sched++;const k=d.st==='ambil'?'taken':d.st==='langkau'?'skipped':'missed';o[k]++;b[k]++}}
+  return o;
+}
+function logDose(medId,slot,day,status){
+  const m=meds().find(x=>x.id===medId);if(!m)return;
+  const t0=dateMs(day),isToday=day===dkey(Date.now());
+  addRecord({type:'ubat',ts:slot&&!isToday?slotMs(t0,slot):(isToday?Date.now():t0+12*36e5),medId,nama:m.nama,dos:m.dos||'',jenis:m.jenis,slot:slot||'',tarikh:day,status,oleh:SY.nama||'',nota:''});
+}
+function periodOf(s){const h=+String(s).split(':')[0];return h>=5&&h<11?L('🌅 Pagi','🌅 Morning'):h>=11&&h<15?L('☀️ Tengah hari','☀️ Midday'):h>=15&&h<19?L('🌇 Petang','🌇 Afternoon'):L('🌙 Malam','🌙 Night')}
+function doseRow(d,compact){
+  const m=d.m,late=d.st==='terlepas',now=d.st==='sekarang';
+  const mins=Math.round((Date.now()-d.at)/60e3);
+  const lateTxt=late?L(`Lewat ${mins>=120?Math.floor(mins/60)+' jam':mins+' minit'}`,`${mins>=120?Math.floor(mins/60)+' h':mins+' min'} late`):now?L('Masa sekarang','Due now'):'';
+  const right=d.log?`<div style="text-align:right"><span class="tag ${d.st==='ambil'?'baik':'perhatian'}">${d.st==='ambil'?L('✓ Diambil','✓ Taken'):L('Dilangkau','Skipped')}</span><small style="display:block;color:var(--ink2);font-size:11.5px;margin-top:3px">${fmtTime(d.log.ts)}${d.log.oleh?' · '+esc(d.log.oleh):''}</small>${compact?'':`<button class="btn sm" data-medundo="${d.log.id}" style="margin-top:5px;padding:4px 9px">↩︎ ${L('Batal','Undo')}</button>`}</div>`
+    :`<div class="row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm" data-medtake="${m.id}|${d.slot}|${d.day}" style="background:var(--good);color:#fff;border-color:transparent">✓ ${L('Ambil','Take')}</button>${compact?'':`<button class="btn sm" data-medskip="${m.id}|${d.slot}|${d.day}">${L('Langkau','Skip')}</button>`}</div>`;
+  return `<div class="rec" style="align-items:center${late?';background:color-mix(in srgb,var(--crit) 9%,transparent);border-radius:12px;padding:10px 8px':now?';background:color-mix(in srgb,var(--warn) 14%,transparent);border-radius:12px;padding:10px 8px':''}">
+    <div style="width:50px;text-align:center"><b style="font-size:16px">${esc(d.slot)}</b><div style="font-size:20px">${medIcon(m.jenis)}</div></div>
+    <div class="t"><b>${esc(m.nama)}</b>${m.dos?` · ${esc(m.dos)}`:''}<small>${esc(labOf(MAKAN,m.makan||'bebas'))}${m.nota?' · '+esc(m.nota):''}${lateTxt?` · <b style="color:${late?'var(--crit)':'var(--ink)'}">${lateTxt}</b>`:''}</small></div>${right}</div>`;
+}
+function medsTodayCard(){
+  if(!meds().length)return '';
+  const ds=dosesFor(sod(Date.now())),due=ds.filter(d=>!d.log&&d.st!=='nanti'),next=ds.filter(d=>!d.log&&d.st==='nanti').slice(0,Math.max(0,3-due.length));
+  const done=ds.filter(d=>d.st==='ambil').length;
+  return `<div class="card"><h3>💊 ${L('Ubat hari ini','Today’s medicines')} <span class="muted small" style="font-weight:500">${done}/${ds.length} ${L('diambil','taken')}</span></h3>
+    ${ds.length?`<div class="bar" style="margin:0 0 6px"><i style="width:${ds.length?done/ds.length*100:0}%;background:var(--good)"></i></div>`:''}
+    ${due.concat(next).map(d=>doseRow(d,true)).join('')||`<p class="muted small" style="margin:4px 0">${ds.length?L('✓ Semua dos hari ini sudah direkod.','✓ All of today’s doses are recorded.'):L('Tiada ubat dijadualkan hari ini.','No medicines scheduled today.')}</p>`}
+    <button class="btn sm" data-go="ubat" style="margin-top:8px">${L('Lihat jadual penuh','See full schedule')}</button></div>`;
+}
+function medForm(m){
+  m=m||{masa:['08:00'],makan:'selepas',jenis:'tablet',hari:[],mula:dkey(Date.now())};
+  const days=HARI();
+  return `<form id="fMed" class="card" autocomplete="off"><h3>${m.id?L('Ubah ubat','Edit medicine'):L('Tambah ubat','Add medicine')}</h3>
+    <input type="hidden" name="id" value="${esc(m.id||'')}">
+    <label>${L('Nama ubat','Medicine name')}<input name="nama" required value="${esc(m.nama||'')}" placeholder="${L('cth. Allopurinol','e.g. Allopurinol')}"></label>
+    <div class="grid2">
+      <label>${L('Dos','Dose')}<input name="dos" value="${esc(m.dos||'')}" placeholder="${L('cth. 300 mg, 1 biji','e.g. 300 mg, 1 tablet')}"></label>
+      <label>${L('Jenis ubat','Medicine type')}<select name="jenis">${MEDTYPE.map(o=>`<option value="${o[0]}" ${o[0]===m.jenis?'selected':''}>${o[3]} ${esc(lab(o))}</option>`).join('')}</select></label>
+    </div>
+    <fieldset><legend>${L('Masa makan ubat','Times to take')}</legend>
+      <div class="chips" style="margin-bottom:8px">${MEDPRESET().map((p,i)=>`<button type="button" class="btn sm" data-medpreset="${i}">${esc(p[0])}</button>`).join('')}</div>
+      <div id="medTimes" class="row">${(m.masa||[]).map(s=>`<span class="row" style="gap:4px;flex-wrap:nowrap"><input type="time" name="masa" value="${esc(s)}" required style="width:auto;margin:0"><button type="button" class="btn sm" data-medrmtime="1" aria-label="${L('Buang','Remove')}">✕</button></span>`).join('')}</div>
+      <button type="button" class="btn sm" data-medaddtime="1" style="margin-top:8px">➕ ${L('Tambah masa','Add time')}</button>
+      <p class="small muted" style="margin:6px 0 0">${L('Tiada masa = ubat "bila perlu" (cth. ubat tahan sakit atau anti-loya).','No time = "as needed" medicine (e.g. painkiller or anti-nausea).')}</p>
+    </fieldset>
+    <label>${L('Arahan makan','Food instructions')}<select name="makan">${MAKAN.map(o=>`<option value="${o[0]}" ${o[0]===m.makan?'selected':''}>${esc(lab(o))}</option>`).join('')}</select></label>
+    <fieldset><legend>${L('Hari (kosongkan untuk setiap hari)','Days (leave empty for every day)')}</legend><div class="chips">${days.map((d,i)=>`<label class="chip"><input type="checkbox" name="hari" value="${i}" ${(m.hari||[]).map(Number).includes(i)?'checked':''}><span>${esc(d.slice(0,3))}</span></label>`).join('')}</div></fieldset>
+    <div class="grid2">
+      <label>${L('Tarikh mula','Start date')}<input type="date" name="mula" value="${esc(m.mula||'')}"></label>
+      <label>${L('Tarikh tamat (pilihan)','End date (optional)')}<input type="date" name="tamat" value="${esc(m.tamat||'')}"></label>
+    </div>
+    <label>${L('Nota','Notes')}<input name="nota" value="${esc(m.nota||'')}" placeholder="${L('cth. hanya hari 1–5 kitaran kemo','e.g. only days 1–5 of the chemo cycle')}"></label>
+    <button class="btn pri">${L('Simpan ubat','Save medicine')}</button>
+    <button type="button" class="btn sm" data-medcancel="1" style="margin-top:8px">${L('Batal','Cancel')}</button>
+  </form>`;
+}
+function medDesc(m){
+  const t=(m.masa||[]).length?m.masa.join(', '):L('Bila perlu','As needed');
+  const h=!(m.masa||[]).length?'':(m.hari||[]).length?m.hari.map(i=>HARI()[i].slice(0,3)).join(' '):L('Setiap hari','Every day');
+  const per=m.tamat?L(`hingga ${fmtDate(dateMs(m.tamat))}`,`until ${fmtDate(dateMs(m.tamat))}`):'';
+  return [t,h,labOf(MAKAN,m.makan||'bebas'),per].filter(Boolean).join(' · ');
+}
+function saveMeds(list){DB.profile.meds=list;save();syncProf()}
+function timeRow(v){return `<span class="row" style="gap:4px;flex-wrap:nowrap"><input type="time" name="masa" value="${esc(v)}" required style="width:auto;margin:0"><button type="button" class="btn sm" data-medrmtime="1" aria-label="${L('Buang','Remove')}">✕</button></span>`}
+// Peringatan semasa app dibuka
+const medNotified=new Set();
+function checkMedReminders(){
+  if(!meds().length)return;const now=Date.now();
+  for(const d of dosesFor(sod(now))){
+    const key=d.m.id+d.day+d.slot;
+    if(d.log||medNotified.has(key)||d.at>now||now-d.at>10*60e3)continue;
+    medNotified.add(key);
+    const msg=`${d.m.nama}${d.m.dos?' · '+d.m.dos:''} (${d.slot}) — ${labOf(MAKAN,d.m.makan||'bebas')}`;
+    toast('⏰ '+L('Masa makan ubat: ','Medicine time: ')+msg);
+    if(SET.medNotif&&'Notification' in window&&Notification.permission==='granted'){
+      const opt={body:msg,tag:key,icon:'icons/icon-192.png'};
+      (navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.ready.then(r=>r.showNotification(L('⏰ Masa makan ubat','⏰ Medicine time'),opt)):Promise.reject()).catch(()=>{try{new Notification(L('⏰ Masa makan ubat','⏰ Medicine time'),opt)}catch(e){}});
+    }
+    if(S.tab==='ubat'&&!S.dirty)render();
+  }
+}
+setInterval(checkMedReminders,30000);setTimeout(checkMedReminders,1500);
+
+function medsView(){
+  const today=sod(Date.now()),day=S.medDay??today,isToday=day===today,ds=dosesFor(day),done=ds.filter(d=>d.st==='ambil').length;
+  const prn=meds().filter(m=>!(m.masa||[]).length&&medActive(m,day)),pl=prnLogs(day);
+  const groups=[];ds.forEach(d=>{const g=periodOf(d.slot);let x=groups.find(y=>y[0]===g);if(!x)groups.push(x=[g,[]]);x[1].push(d)});
+  const all=meds(),act=all.filter(m=>m.aktif!==false),stop=all.filter(m=>m.aktif===false);
+  const medItem=m=>`<div class="rec"><span class="i">${medIcon(m.jenis)}</span><div class="t"><b>${esc(m.nama)}</b>${m.dos?' · '+esc(m.dos):''} <span class="muted small">(${esc(labOf(MEDTYPE,m.jenis))})</span><small>${esc(medDesc(m))}${m.nota?' · '+esc(m.nota):''}</small>
+    <div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-mededit="${m.id}">✏️ ${L('Ubah','Edit')}</button><button class="btn sm" data-medstop="${m.id}">${m.aktif===false?'▶️ '+L('Sambung','Resume'):'⏸️ '+L('Hentikan','Stop')}</button><button class="btn sm danger" data-meddel="${m.id}">🗑 ${L('Padam','Delete')}</button></div></div></div>`;
+  const canNotif='Notification' in window;
+  return `<h2>${L('Jadual Ubat','Medicine Schedule')}</h2>
+  ${S.medEdit?medForm(S.medEdit==='new'?null:all.find(m=>m.id===S.medEdit)):''}
+  ${all.length?`
+  <div class="navd"><button data-medday="-1" aria-label="${L('Sebelum','Previous')}">‹</button><b>${isToday?L('Hari ini · ','Today · '):''}${HARI()[new Date(day).getDay()]}, ${fmtDate(day)}</b><button data-medday="1" aria-label="${L('Seterusnya','Next')}">›</button></div>
+  <div class="card"><h3>${L('Dos mengikut jam','Doses by time')} <span class="muted small" style="font-weight:500">${done}/${ds.length} ${L('diambil','taken')}</span></h3>
+    ${ds.length?`<div class="bar" style="margin:0 0 4px"><i style="width:${done/ds.length*100}%;background:var(--good)"></i></div>`+groups.map(([g,list])=>`<div class="sec" style="margin-top:12px">${g}</div>${list.map(d=>doseRow(d)).join('')}`).join('')
+      :`<p class="muted small">${L('Tiada ubat berjadual pada hari ini.','No scheduled medicines on this day.')}</p>`}
+  </div>
+  ${prn.length||pl.length?`<div class="card"><h3>${L('Ubat bila perlu','As-needed medicines')}</h3>
+    ${prn.map(m=>`<div class="rec" style="align-items:center"><span class="i">${medIcon(m.jenis)}</span><div class="t"><b>${esc(m.nama)}</b>${m.dos?' · '+esc(m.dos):''}<small>${esc(labOf(MAKAN,m.makan||'bebas'))}${m.nota?' · '+esc(m.nota):''}</small></div>${day<=today?`<button class="btn sm" data-medprn="${m.id}">✓ ${L('Rekod diambil','Log taken')}</button>`:''}</div>`).join('')}
+    ${pl.length?`<div class="small muted" style="margin-top:8px">${L('Diambil pada hari ini','Taken on this day')}:</div>${recList(pl)}`:''}
+  </div>`:''}`:`<div class="card"><h3>💊 ${L('Belum ada ubat','No medicines yet')}</h3><p class="small muted" style="margin-top:0">${L('Tambah ubat yang diambil oleh pesakit beserta dos, jenis dan masa. App akan memaparkan jadual harian mengikut jam, peringatan bila tiba masanya, dan merekod dos yang diambil atau terlepas.','Add the patient’s medicines with dose, type and times. The app shows a daily schedule by hour, reminds you when a dose is due, and records doses taken or missed.')}</p></div>`}
+  <div class="card"><h3>${L('Senarai ubat','Medicine list')} (${act.length})</h3>
+    ${act.map(medItem).join('')||`<p class="muted small" style="margin:0 0 8px">${L('Tiada ubat aktif.','No active medicines.')}</p>`}
+    ${stop.length?`<details style="margin-top:8px"><summary class="small">${L('Ubat dihentikan','Stopped medicines')} (${stop.length})</summary>${stop.map(medItem).join('')}</details>`:''}
+    <button class="btn pri" data-medadd="1" style="margin-top:10px">➕ ${L('Tambah ubat','Add medicine')}</button>
+  </div>
+  ${all.length?`<div class="card small"><b>🔔 ${L('Peringatan','Reminders')}</b><p class="muted" style="margin:4px 0 8px">${L('Bila tiba masa makan ubat semasa app dibuka, app akan memaparkan peringatan. Notifikasi telefon hanya berfungsi jika app sedang dibuka atau baru diletakkan di latar belakang — untuk peringatan yang pasti, gunakan juga penggera (alarm) telefon.','When a dose is due while the app is open, the app shows a reminder. Phone notifications only work while the app is open or recently in the background — for guaranteed reminders, also set phone alarms.')}</p>
+    ${canNotif?(SET.medNotif&&Notification.permission==='granted'?`<span class="tag baik">${L('Notifikasi aktif','Notifications on')}</span> <button class="btn sm" data-mednotif="0">${L('Matikan','Turn off')}</button>`:`<button class="btn sm" data-mednotif="1">🔔 ${L('Aktifkan notifikasi','Turn on notifications')}</button>`):''}</div>`:''}
+  <p class="disc">${L('Sentiasa ikut arahan doktor atau ahli farmasi. Jika terlupa satu dos, jangan gandakan dos seterusnya tanpa nasihat mereka.','Always follow your doctor’s or pharmacist’s instructions. If a dose is missed, do not double the next dose without their advice.')}</p>`;
+}
+function bindMeds(){
+  const f=$('#fMed');if(!f)return;
+  f.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const box=$('#medTimes');
+    if(b.dataset.medpreset!=null){box.innerHTML=MEDPRESET()[+b.dataset.medpreset][1].map(timeRow).join('')}
+    else if(b.dataset.medaddtime){const last=[...box.querySelectorAll('input')].pop();box.insertAdjacentHTML('beforeend',timeRow(last&&last.value?pad((+last.value.split(':')[0]+4)%24)+':'+last.value.split(':')[1]:'08:00'))}
+    else if(b.dataset.medrmtime){b.parentElement.remove()}
+    else if(b.dataset.medcancel){S.medEdit=null;render()}});
+  f.addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(f),o=Object.fromEntries([...fd.entries()].filter(([k])=>k!=='masa'&&k!=='hari').map(([k,v])=>[k,String(v).trim()]));
+    if(!o.nama)return toast(L('Masukkan nama ubat','Enter the medicine name'));
+    if(o.tamat&&o.mula&&o.tamat<o.mula)return toast(L('Tarikh tamat sebelum tarikh mula','End date is before start date'));
+    const masa=[...new Set(fd.getAll('masa').filter(Boolean))].sort(),hari=fd.getAll('hari').map(Number);
+    const list=meds().slice(),i=list.findIndex(m=>m.id===o.id),old=i>=0?list[i]:{};
+    const m={...old,id:o.id||uid(),nama:o.nama,dos:o.dos,jenis:o.jenis,makan:o.makan,masa,hari:hari.length===7?[]:hari,mula:o.mula,tamat:o.tamat,nota:o.nota,aktif:old.aktif!==false};
+    if(i>=0)list[i]=m;else list.push(m);
+    saveMeds(list);S.medEdit=null;render();toast(L('Ubat disimpan ✓','Medicine saved ✓'))});
+}
+function medClick(t){
+  const ds=t.dataset;
+  if(ds.medtake||ds.medskip){const[id,slot,day]=(ds.medtake||ds.medskip).split('|');logDose(id,slot,day,ds.medtake?'ambil':'langkau');render();toast(ds.medtake?L('Dos direkod diambil ✓','Dose logged as taken ✓'):L('Dos direkod dilangkau','Dose logged as skipped'));return true}
+  if(ds.medundo){DB.records=DB.records.filter(r=>r.id!==ds.medundo);save();syncDel(ds.medundo);render();return true}
+  if(ds.medprn){const day=dkey(S.medDay??sod(Date.now()));logDose(ds.medprn,'',day,'ambil');render();toast(L('Dos direkod ✓','Dose logged ✓'));return true}
+  if(ds.medday){S.medDay=addDays(S.medDay??sod(Date.now()),+ds.medday);render();return true}
+  if(ds.medadd){S.medEdit='new';render();window.scrollTo(0,0);return true}
+  if(ds.mededit){S.medEdit=ds.mededit;render();window.scrollTo(0,0);return true}
+  if(ds.medstop){saveMeds(meds().map(m=>m.id===ds.medstop?{...m,aktif:m.aktif===false}:m));render();return true}
+  if(ds.meddel){const m=meds().find(x=>x.id===ds.meddel);if(m&&confirm(L(`Padam ubat "${m.nama}" daripada senarai? Rekod dos yang lepas dikekalkan.`,`Delete "${m.nama}" from the list? Past dose records are kept.`))){saveMeds(meds().filter(x=>x.id!==ds.meddel));render()}return true}
+  if(ds.mednotif){if(ds.mednotif==='0'){SET.medNotif=0;saveSet();render();return true}
+    Notification.requestPermission().then(p=>{SET.medNotif=p==='granted'?1:0;saveSet();render();toast(p==='granted'?L('Notifikasi diaktifkan ✓','Notifications on ✓'):L('Kebenaran notifikasi ditolak. Di iPhone, notifikasi hanya tersedia untuk app yang ditambah ke Skrin Utama.','Notification permission denied. On iPhone, notifications are only available for apps added to the Home Screen.'))});return true}
+  return false;
+}
 
 /* ================= Kongsi online (Google Sheets melalui Apps Script) ================= */
 const SYKEY='rekodLimfoma.sync';
