@@ -630,6 +630,7 @@ utama(){
   ${isIOS&&isStandalone()&&!syncOn()&&!DB.records.length&&!SET.hideIosTip?`<div class="card"><h3>📱 ${L('Data dari Safari tidak kelihatan?','Data from Safari not showing?')}</h3>
     <p class="small" style="margin-top:0">${L('Di iPhone, app Skrin Utama menyimpan data berasingan daripada Safari. Jika anda sudah merekod atau berkongsi online dalam Safari, sambungkan app ini ke bilik yang sama menggunakan pautan jemputan.','On iPhone, the Home Screen app stores data separately from Safari. If you already logged records or shared online in Safari, connect this app to the same room with the invite link.')}</p>
     <div class="row"><button class="btn sm pri" data-go="profil">☁️ ${L('Sambung dengan pautan jemputan','Connect with invite link')}</button><button class="btn sm" data-hidetip="1">${L('Tutup','Dismiss')}</button></div></div>`:''}
+  ${apptCard()}
   <div class="card">
     <h3>${L('Rekod pantas','Quick log')}</h3>
     <div class="quick">${Object.keys(TYPES).map(k=>`<button data-add="${k}"><span class="i">${TYPES[k][0]}</span>${tName(k)}</button>`).join('')}</div>
@@ -802,6 +803,7 @@ function guessMeal(){const h=new Date().getHours();return h<10?'sarapan':h<15?'t
 /* ================= Pengikatan acara ================= */
 function readForm(f){const fd=new FormData(f),o={};for(const[k,v]of fd.entries()){if(k==='sym')continue;o[k]=typeof v==='string'?v.trim():v}return{o,fd}}
 const BIND={
+utama(){bindAppt()},
 vital(){
   $('#fVital').addEventListener('submit',e=>{e.preventDefault();const{o,fd}=readForm(e.target);
     const rec={type:'vital',ts:new Date(o.ts).getTime(),sym:fd.getAll('sym'),nota:o.nota||''};
@@ -862,6 +864,7 @@ function reportText(){
   if(p.jenis)O.push(`${L('Diagnosis','Diagnosis')}: ${labOf(OPT.jenis,p.jenis)}${p.peringkat?', '+stageTxt():''}`);
   if(p.rejimen)O.push(`${L('Rawatan','Treatment')}: ${labOf(OPT.rejimen,p.rejimen)}${p.kitaran?`, ${L('kitaran','cycle')} ${p.kitaran}${p.jumKitaran?'/'+p.jumKitaran:''}`:''}${p.kemoAkhir?`, ${L('kemo terakhir','last chemo')} ${fmtDate(dateMs(p.kemoAkhir))}`:''}`);
   if(p.alahan)O.push(`${L('Alahan','Allergies')}: ${p.alahan}`);
+  {const up=apptList().filter(a=>apptDays(a)>=0).slice(0,5);if(up.length)O.push(`${L('Temujanji akan datang','Upcoming appointments')}: ${up.map(a=>`${labOf(APPT,a.jenis)} ${fmtDate(a.t)}${a.masa?' '+a.masa:''}${a.tempat?' ('+a.tempat+')':''}`).join('; ')}`)}
   O.push(`${L('Tempoh','Period')}: ${rangeLabel(S.mode,r)}`,'',L('TANDA VITAL','VITAL SIGNS'));
   line(L('Nadi (BPM)','Pulse (BPM)'),'bpm');line('SpO₂ (%)','spo2');line(L('Sistolik (mmHg)','Systolic (mmHg)'),'sys');line(L('Diastolik (mmHg)','Diastolic (mmHg)'),'dia');line(L('Suhu (°C)','Temperature (°C)'),'temp',1);line(L('Berat (kg)','Weight (kg)'),'weight',1);line(L('Letih (0–10)','Fatigue (0–10)'),'letih',1);line(L('Sakit (0–10)','Pain (0–10)'),'sakit',1);line(L('Asid urik (µmol/L)','Uric acid (µmol/L)'),'urik');
   O.push('',L('PENGAMBILAN & PENYINGKIRAN','INTAKE & OUTPUT'),`- ${L('Cecair','Fluids')}: ${r0(io.fluidAvg)} ml/${L('hari','day')}`,`- ${L('Makanan dihabiskan','Food eaten')}: ${io.foodAvg==null?'–':r0(io.foodAvg)+'%'} (${io.nMakan} ${L('kali','meals')})`,`- ${tName('kencing')}: ${io.urineTotal}×${S.mode!=='hari'?` (${L('purata','avg')} ${r1(io.urineAvg)}/${L('hari','day')})`:''}`,`- ${L('Buang air besar','Bowel movements')}: ${io.bmTotal}× (${io.diarrheaTotal} ${L('cair/lembik','loose')})`);
@@ -876,7 +879,7 @@ function reportText(){
 
 /* Acara global (delegasi) */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-go]');if(!t)return;
+  const t=e.target.closest('button,[data-go],[data-apptedit]');if(!t)return;
   if(t.id==='langBtn')return setLang(SET.lang==='en'?'ms':'en');
   if(t.id==='themeBtn'){const n={auto:'light',light:'dark',dark:'auto'}[SET.theme];setTheme(n);return toast(L('Tema: ','Theme: ')+themeName(n))}
   if(t.dataset.hidetip){SET.hideIosTip=1;saveSet();return render()}
@@ -886,6 +889,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.go)return go(t.dataset.go,t.dataset.mode?{mode:t.dataset.mode,anchor:Date.now()}:{});
   if(t.dataset.add){const k=t.dataset.add;return k==='vital'?go('vital'):k==='ubat'?go('ubat'):go('harian',{io:k})}
   if(medClick(t))return;
+  if(apptClick(t))return;
   if(t.dataset.io){S.io=t.dataset.io;return render()}
   if(t.dataset.mode&&S.tab==='ringkasan'){S.mode=t.dataset.mode;return render()}
   if(t.dataset.nav){const n=+t.dataset.nav;S.anchor=S.mode==='hari'?addDays(S.anchor,n):S.mode==='minggu'?addDays(S.anchor,7*n):(()=>{const d=new Date(S.anchor);return new Date(d.getFullYear(),d.getMonth()+n,1).getTime()})();
@@ -1058,6 +1062,86 @@ function medClick(t){
     Notification.requestPermission().then(p=>{SET.medNotif=p==='granted'?1:0;saveSet();render();toast(p==='granted'?L('Notifikasi diaktifkan ✓','Notifications on ✓'):L('Kebenaran notifikasi ditolak. Di iPhone, notifikasi hanya tersedia untuk app yang ditambah ke Skrin Utama.','Notification permission denied. On iPhone, notifications are only available for apps added to the Home Screen.'))});return true}
   return false;
 }
+
+/* ================= Tarikh penting (temujanji) ================= */
+// Disimpan dalam DB.profile.janji (ikut segerak profil). Tarikh kemo seterusnya dalam profil dipaparkan juga.
+const APPT=[['kemo','Kemoterapi','Chemotherapy','💉'],['followup','Follow-up / klinik pakar','Follow-up / specialist clinic','🩺'],['darah','Ujian darah','Blood test','🩸'],['imbasan','Imbasan (CT / PET / MRI)','Scan (CT / PET / MRI)','🖥️'],['radio','Radioterapi','Radiotherapy','☢️'],['prosedur','Prosedur (cth. biopsi, sumsum tulang)','Procedure (e.g. biopsy, bone marrow)','🏥'],['farmasi','Ambil ubat / farmasi','Medicine pickup / pharmacy','💊'],['lain','Lain-lain','Other','📅']];
+const apptIcon=j=>(APPT.find(x=>x[0]===j)||APPT.at(-1))[3];
+const appts=()=>Array.isArray(DB.profile.janji)?DB.profile.janji:[];
+function apptList(){
+  const list=appts().map(a=>({...a,t:dateMs(a.tarikh)})).filter(a=>a.t!=null);
+  const k=DB.profile.kemoSeterusnya;
+  if(k&&!list.some(a=>a.jenis==='kemo'&&a.tarikh===k))list.push({id:'_kemo',jenis:'kemo',tarikh:k,t:dateMs(k),masa:'',tempat:'',nota:L('dari butiran pesakit','from patient details'),virt:true});
+  return list.sort((a,b)=>a.t-b.t||String(a.masa).localeCompare(String(b.masa)));
+}
+function apptDays(a){return Math.round((a.t-sod(Date.now()))/DAY)}
+function apptWhen(n){return n===0?L('Hari ini','Today'):n===1?L('Esok','Tomorrow'):n>1?L(`${n} hari lagi`,`in ${n} days`):n===-1?L('Semalam','Yesterday'):L(`${-n} hari lalu`,`${-n} days ago`)}
+function apptRow(a,edit){
+  const n=apptDays(a),d=new Date(a.t),soon=n>=0&&n<=1,past=n<0;
+  const title=a.jenis==='lain'&&a.nota?esc(a.nota):esc(labOf(APPT,a.jenis));
+  const sub=[a.masa,a.tempat,a.jenis==='lain'?'':a.nota].filter(Boolean).map(esc).join(' · ');
+  return `<div class="rec" style="align-items:center${past?';opacity:.55':''}"${edit||a.virt?'':` data-apptedit="${a.id}" role="button" tabindex="0"`}>
+    <div style="width:46px;text-align:center;border-radius:12px;padding:4px 0;background:${soon?'var(--pri)':'var(--glass-soft)'};color:${soon?'#fff':'var(--ink)'};border:1px solid var(--glass-border)"><div style="font-size:11px;font-weight:650">${esc(BULAN()[d.getMonth()].slice(0,3))}</div><div style="font-size:19px;font-weight:750;line-height:1.1">${d.getDate()}</div></div>
+    <div class="t"><b>${apptIcon(a.jenis)} ${title}</b><small>${esc(HARI()[d.getDay()])}${sub?' · '+sub:''}</small></div>
+    ${edit?(a.virt?`<button class="btn sm" data-go="profil">✏️</button>`:`<div class="row" style="flex-wrap:nowrap;gap:5px"><button class="btn sm" data-apptedit="${a.id}" aria-label="${L('Ubah','Edit')}">✏️</button><button class="btn sm danger" data-apptdel="${a.id}" aria-label="${L('Padam','Delete')}">🗑</button></div>`)
+      :`<span class="tag ${n===0?'amaran':n===1?'perhatian':past?'':'info'}" style="${past?'background:var(--ink2)':''}">${apptWhen(n)}</span>`}
+  </div>`;
+}
+function apptForm(a){
+  a=a||{jenis:'followup',tarikh:'',masa:'',tempat:'',nota:''};
+  return `<form id="fAppt" autocomplete="off" style="margin-top:6px;padding-top:10px;border-top:1px solid var(--line)">
+    <input type="hidden" name="id" value="${esc(a.id||'')}">
+    <label>${L('Jenis','Type')}<select name="jenis">${APPT.map(o=>`<option value="${o[0]}" ${o[0]===a.jenis?'selected':''}>${o[3]} ${esc(lab(o))}</option>`).join('')}</select></label>
+    <div class="grid2">
+      <label>${L('Tarikh','Date')}<input type="date" name="tarikh" required value="${esc(a.tarikh||'')}"></label>
+      <label>${L('Masa (pilihan)','Time (optional)')}<input type="time" name="masa" value="${esc(a.masa||'')}"></label>
+    </div>
+    <label>${L('Tempat (pilihan)','Place (optional)')}<input name="tempat" value="${esc(a.tempat||'')}" placeholder="${L('cth. Klinik Hematologi, HKL','e.g. Haematology Clinic, HKL')}"></label>
+    <label>${L('Nota (pilihan)','Notes (optional)')}<input name="nota" value="${esc(a.nota||'')}" placeholder="${L('cth. kitaran 4, puasa 8 jam, bawa keputusan darah','e.g. cycle 4, fast 8 hours, bring blood results')}"></label>
+    <button class="btn pri">${a.id?L('Simpan perubahan','Save changes'):L('Simpan tarikh','Save date')}</button>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" data-apptcancel="1">${L('Batal','Cancel')}</button>${a.id?`<button type="button" class="btn sm danger" data-apptdel="${a.id}">🗑 ${L('Padam','Delete')}</button>`:''}</div>
+  </form>`;
+}
+function apptCard(){
+  const all=apptList(),up=all.filter(a=>apptDays(a)>=0),past=all.filter(a=>apptDays(a)<0).reverse();
+  const edit=S.apptEdit,showAll=!!S.apptAll;
+  if(!all.length&&!edit)return `<div class="card"><h3>📅 ${L('Tarikh penting','Important dates')}</h3><p class="small muted" style="margin-top:0">${L('Simpan tarikh follow-up, kemoterapi, ujian darah dan imbasan supaya tidak terlepas.','Save follow-up, chemotherapy, blood test and scan dates so none are missed.')}</p><button class="btn sm" data-apptadd="1">➕ ${L('Tambah tarikh','Add date')}</button></div>`;
+  const shown=showAll?up:up.slice(0,4);
+  return `<div class="card" id="apptCard"><h3>📅 ${L('Tarikh penting','Important dates')}</h3>
+    ${shown.map(a=>apptRow(a,showAll)).join('')||`<p class="muted small" style="margin:0 0 6px">${L('Tiada temujanji akan datang.','No upcoming appointments.')}</p>`}
+    ${showAll&&past.length?`<div class="sec" style="margin-top:12px">${L('Lepas','Past')}</div>${past.slice(0,10).map(a=>apptRow(a,true)).join('')}`:''}
+    ${edit?apptForm(edit==='new'?null:appts().find(a=>a.id===edit)):`<div class="row" style="margin-top:8px"><button class="btn sm" data-apptadd="1">➕ ${L('Tambah tarikh','Add date')}</button>${up.length>4||past.length||showAll?`<button class="btn sm" data-apptall="1">${showAll?L('Tutup','Close'):L('Lihat semua / urus','See all / manage')}${!showAll&&up.length>4?` (${up.length})`:''}</button>`:''}</div>`}
+  </div>`;
+}
+function saveAppts(list){
+  DB.profile.janji=list;
+  // Selaraskan "Tarikh kemo seterusnya" dalam profil dengan kemo terdekat yang akan datang
+  const today=dkey(Date.now()),nk=list.filter(a=>a.jenis==='kemo'&&a.tarikh>=today).map(a=>a.tarikh).sort()[0];
+  if(nk)DB.profile.kemoSeterusnya=nk;
+  save();syncProf();
+}
+function bindAppt(){
+  const f=$('#fAppt');if(!f)return;
+  f.addEventListener('submit',e=>{e.preventDefault();const o=Object.fromEntries([...new FormData(f).entries()].map(([k,v])=>[k,String(v).trim()]));
+    if(!o.tarikh)return toast(L('Pilih tarikh','Choose a date'));
+    const list=appts().slice(),i=list.findIndex(a=>a.id===o.id),a={...(i>=0?list[i]:{}),id:o.id||uid(),jenis:o.jenis,tarikh:o.tarikh,masa:o.masa,tempat:o.tempat,nota:o.nota,oleh:SY.nama||''};
+    if(i>=0)list[i]=a;else list.push(a);
+    saveAppts(list);S.apptEdit=null;render();toast(L('Tarikh disimpan ✓','Date saved ✓'))});
+}
+function apptClick(t){
+  const ds=t.dataset;
+  if(ds.apptadd){S.apptEdit='new';render();setTimeout(()=>{const f=$('#fAppt');if(f)f.scrollIntoView({block:'center'})},30);return true}
+  if(ds.apptedit){S.apptEdit=ds.apptedit;render();setTimeout(()=>{const f=$('#fAppt');if(f)f.scrollIntoView({block:'center'})},30);return true}
+  if(ds.apptcancel){S.apptEdit=null;render();return true}
+  if(ds.apptall){S.apptAll=!S.apptAll;S.apptEdit=null;render();return true}
+  if(ds.apptdel){const a=appts().find(x=>x.id===ds.apptdel);if(a&&confirm(L(`Padam tarikh ${labOf(APPT,a.jenis)} pada ${fmtDate(dateMs(a.tarikh))}?`,`Delete the ${labOf(APPT,a.jenis)} date on ${fmtDate(dateMs(a.tarikh))}?`))){
+      if(a.jenis==='kemo'&&DB.profile.kemoSeterusnya===a.tarikh)DB.profile.kemoSeterusnya='';
+      saveAppts(appts().filter(x=>x.id!==a.id));S.apptEdit=null;render()}return true}
+  return false;
+}
+// Peringatan sekali setiap hari jika ada temujanji hari ini atau esok
+setTimeout(()=>{const k=dkey(Date.now());if(SET.apptToast===k)return;const n=apptList().filter(a=>{const d=apptDays(a);return d===0||d===1});
+  if(n.length){SET.apptToast=k;saveSet();toast('📅 '+n.map(a=>`${labOf(APPT,a.jenis)} ${apptWhen(apptDays(a)).toLowerCase()}${a.masa?' '+a.masa:''}`).join(' · '))}},1200);
 
 /* ================= Kongsi online (Google Sheets melalui Apps Script) ================= */
 const SYKEY='rekodLimfoma.sync';
